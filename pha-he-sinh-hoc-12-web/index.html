@@ -1,0 +1,628 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Phả Hệ Sinh Học 12 — Kết nối tri thức với cuộc sống</title>
+  <link rel="stylesheet" href="css/styles.css?v=20261210d" />
+</head>
+<body class="role-student">
+  <header class="topbar">
+    <div class="topbar-brand">
+      <div class="brand-icon" aria-hidden="true">🧬</div>
+      <div>
+        <h1>Phả Hệ Sinh Học 12</h1>
+        <p class="brand-subtitle">Kết nối tri thức với cuộc sống • Mô hình tương tác dự đoán kiểu gene</p>
+      </div>
+    </div>
+
+    <button id="btn-nav-toggle" class="ctrl-btn nav-menu-toggle" type="button" aria-expanded="false" aria-controls="topbar-menu" title="Mở bảng công cụ">☰</button>
+
+    <div class="topbar-controls">
+      <button id="btn-student-profile" class="ctrl-btn student-pill-btn" type="button" title="Lưu Nickname, xem điểm XP và thăng cấp Danh hiệu">
+        <span id="stu-pill-icon" class="btn-icon">🌱</span>
+        <span id="stu-pill-text">Đặt Nickname • Lv.1 (0 XP)</span>
+      </button>
+
+      <div id="student-mode-switch" class="mode-switch-group" role="group" aria-label="Chọn chế độ học tập">
+        <button type="button" class="mode-switch-btn active" data-appmode="practice">📘 Luyện tập</button>
+        <button type="button" class="mode-switch-btn" data-appmode="challenge">⏱️ Thử thách</button>
+      </div>
+
+      <div id="topbar-menu" class="topbar-utility-row">
+        <button id="btn-sound-toggle" class="ctrl-btn" type="button" title="Bật/tắt âm thanh hiệu ứng Đúng/Sai">
+          <span id="sound-icon" class="btn-icon">🔊</span>
+          <span>Âm thanh</span>
+        </button>
+
+        <button id="btn-fullscreen" class="ctrl-btn" type="button" title="Chiếu toàn màn hình (Fullscreen)">
+          <span class="btn-icon">⛶</span>
+          <span>Toàn màn hình</span>
+        </button>
+        <button id="btn-projector" class="ctrl-btn teacher-only" type="button" title="Tăng cỡ chữ và tương phản để trình chiếu trên lớp">
+          <span class="btn-icon">📽️</span>
+          <span>Trình chiếu</span>
+        </button>
+        <button id="btn-teacher" class="ctrl-btn teacher-only" type="button" title="Bật công cụ giáo viên: hiện đáp án, người mang gene ẩn, giải thích từng bước">
+          <span class="btn-icon">👩‍🏫</span>
+          <span>Chế độ Giáo viên</span>
+        </button>
+        <button id="btn-export" class="ctrl-btn teacher-only" type="button" title="Xuất phiếu bài tập cho học sinh luyện tập (In / PDF / HTML)">
+          <span class="btn-icon">🖨️</span>
+          <span>Xuất phiếu</span>
+        </button>
+        <button id="btn-admin" class="ctrl-btn teacher-only" type="button" title="Bảng điều khiển Quản trị & Thống kê luyện tập">
+          <span class="btn-icon">🔐</span>
+          <span>Quản trị</span>
+        </button>
+        <button id="btn-tour" class="ctrl-btn" type="button" title="Hướng dẫn làm quen cách sử dụng app từng bước">
+          <span class="btn-icon">🧭</span>
+          <span>Hướng dẫn</span>
+        </button>
+        <button id="btn-guide" class="ctrl-btn" type="button" title="Xem quy ước ký hiệu phả hệ chuẩn">
+          <span class="btn-icon">📖</span>
+          <span>Quy ước</span>
+        </button>
+        <button id="btn-switch-role" class="ctrl-btn role-switch-btn" type="button" title="Chuyển đổi giữa giao diện Học sinh và Giáo viên">
+          <span class="btn-icon">👩‍🏫</span>
+          <span id="role-switch-label">Giáo viên</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <nav id="disease-bar" class="disease-bar" aria-label="Chọn bệnh di truyền hoặc tự tạo phả hệ">
+    <button id="btn-disease-toggle" class="disease-menu-toggle" type="button" aria-expanded="false" aria-controls="disease-tabs">
+      <span>Bệnh: <strong id="disease-toggle-name">Bạch tạng</strong></span>
+      <span class="disease-chevron" aria-hidden="true">▾</span>
+    </button>
+    <div id="disease-tabs" class="disease-tabs"></div>
+  </nav>
+
+  <main id="practice-workspace" class="workspace">
+    <!-- Left / Main Pedigree Canvas -->
+    <section class="card pedigree-panel" aria-label="Sơ đồ phả hệ tương tác">
+      <div class="panel-header">
+        <div>
+          <div class="title-row">
+            <h2 id="case-title">Đang tải...</h2>
+            <span id="case-badge" class="badge"></span>
+            <span id="variant-pill" class="badge purple">Sơ đồ #1/4</span>
+          </div>
+          <p id="case-context" class="case-context"></p>
+        </div>
+        <div class="pedigree-actions">
+          <div id="progress-pill" class="progress-pill" title="Tiến độ giải mã kiểu gene">
+            <span>Đã giải mã:</span>
+            <strong id="progress-text">0/0</strong>
+          </div>
+          <button id="btn-shuffle-variant" class="small-btn primary-outline" type="button" title="Đổi ngẫu nhiên sang một sơ đồ phả hệ khác của bệnh này">🎲 Đổi sơ đồ</button>
+          <button id="btn-expand-svg" class="small-btn" type="button" title="Phóng to khung sơ đồ phả hệ chiếm trọn màn hình">⤢ Phóng to</button>
+          <button id="btn-clone-to-edit" class="small-btn accent-outline teacher-only" type="button" title="Nhân bản phả hệ này để tự chỉnh sửa trực tiếp trên sơ đồ SVG">🛠️ Sửa sơ đồ</button>
+          <button id="btn-reset-case" class="small-btn" type="button" title="Làm lại phả hệ này">↺ Làm lại</button>
+        </div>
+      </div>
+
+      <!-- Custom SVG Edit Toolbar (shown when editing custom pedigree) -->
+      <div id="custom-edit-bar" class="custom-edit-bar hidden">
+        <div class="custom-edit-row">
+          <span class="custom-tag">🛠️ Sửa trực tiếp trên SVG</span>
+          <label class="toggle-chip">
+            <input type="checkbox" id="chk-quick-flip" checked />
+            <span>Chạm cá thể để đổi Bệnh/Lành ngay</span>
+          </label>
+          <label class="toggle-chip">
+            <input type="checkbox" id="chk-show-live-geno" checked />
+            <span>Hiện kiểu gene tính được trên SVG</span>
+          </label>
+        </div>
+        <div class="custom-edit-row">
+          <button id="btn-toggle-custom-quiz" class="small-btn primary-outline" type="button">🎓 Chuyển sang Đố học sinh</button>
+          <button id="btn-reset-custom-template" class="small-btn" type="button">↺ Mẫu 2 thế hệ gốc</button>
+        </div>
+      </div>
+
+      <!-- Teacher quick toolbar (hidden unless Teacher Mode is ON) -->
+      <div id="teacher-toolbar" class="teacher-toolbar hidden">
+        <span class="teacher-tag">👩‍🏫 Công cụ Giáo viên:</span>
+        <label class="toggle-chip">
+          <input type="checkbox" id="chk-show-carriers" />
+          <span>Hiện ký hiệu dị hợp tử</span>
+        </label>
+        <label class="toggle-chip">
+          <input type="checkbox" id="chk-reveal-all" />
+          <span>Hiện toàn bộ đáp án</span>
+        </label>
+        <button id="btn-highlight-clue" class="small-btn accent-outline" type="button">✨ Chiếu điểm mấu chốt</button>
+      </div>
+
+      <!-- SVG Canvas -->
+      <div class="svg-wrapper">
+        <svg id="pedigree-svg" viewBox="0 0 760 440" role="img" aria-label="Sơ đồ phả hệ"></svg>
+      </div>
+
+      <!-- Compact floating bar shown only when SVG is expanded in Student Prediction mode -->
+      <div id="expanded-quick-bar" class="expanded-quick-bar hidden"></div>
+
+      <!-- Legend -->
+      <div class="legend-bar">
+        <div class="legend-item">
+          <svg width="22" height="22" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2" fill="#ffffff" stroke="#1e293b" stroke-width="2"/></svg>
+          <span>Nam bình thường</span>
+        </div>
+        <div class="legend-item">
+          <svg width="22" height="22" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="#ffffff" stroke="#1e293b" stroke-width="2"/></svg>
+          <span>Nữ bình thường</span>
+        </div>
+        <div class="legend-item">
+          <svg width="22" height="22" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2" fill="#dc2626" stroke="#991b1b" stroke-width="2"/></svg>
+          <span>Nam bị bệnh</span>
+        </div>
+        <div class="legend-item">
+          <svg width="22" height="22" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="#dc2626" stroke="#991b1b" stroke-width="2"/></svg>
+          <span>Nữ bị bệnh</span>
+        </div>
+        <div class="legend-item teacher-only" id="legend-carrier">
+          <svg width="22" height="22" viewBox="0 0 24 24">
+            <circle cx="12" cy="12" r="9" fill="#ffffff" stroke="#1e293b" stroke-width="2"/>
+            <circle cx="12" cy="12" r="3.5" fill="#d97706"/>
+          </svg>
+          <span>Mang gene bệnh (khi GV bật)</span>
+        </div>
+        <div class="legend-item">
+          <svg width="22" height="22" viewBox="0 0 24 24">
+            <polygon points="12,2 22,12 12,22 2,12" fill="#e0f2fe" stroke="#0284c7" stroke-width="2" stroke-dasharray="3 2"/>
+            <text x="12" y="16" text-anchor="middle" font-size="11" font-weight="700" fill="#0369a1">?</text>
+          </svg>
+          <span>Con dự kiến (nhấp để dự đoán)</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- Right / Interactive Analysis Panel -->
+    <aside class="card interaction-panel" aria-label="Bảng phân tích và thực hành">
+      <div class="subtabs" role="tablist">
+        <button class="subtab active" data-tab="predict" role="tab" aria-selected="true"><span id="subtab-predict-label">1. Dự đoán</span></button>
+        <button class="subtab" data-tab="punnett" role="tab" aria-selected="false">2. Lai & Xác suất</button>
+        <button class="subtab" data-tab="quiz" role="tab" aria-selected="false">3. Trắc nghiệm</button>
+        <button class="subtab" data-tab="info" role="tab" aria-selected="false">4. Hồ sơ bệnh</button>
+      </div>
+
+      <!-- TAB 1: Integrated Predict + Live SVG Builder -->
+      <div id="tab-predict" class="tab-content active">
+        <!-- Quick mode switcher inside Tab 1 (Teacher only) -->
+        <div id="tab1-custom-banner" class="tab1-custom-banner teacher-only">
+          <div>
+            <strong>⚡ Tương tác & Tự tạo trên SVG</strong>
+            <div id="tab1-banner-sub" class="banner-sub">Chỉnh sửa trực tiếp sơ đồ để tính toán và đồng bộ sang Tab 2, 3.</div>
+          </div>
+          <button id="btn-tab1-mode-switch" class="small-btn primary-outline" type="button">🛠️ Tạo mới trên SVG</button>
+        </div>
+
+        <!-- Custom Builder Live Controls (visible when in custom edit mode) -->
+        <div id="custom-builder-panel" class="hidden">
+          <div class="section-box">
+            <div class="section-title-row">
+              <h3>✏️ Chỉnh sửa cá thể đang chọn trên SVG</h3>
+              <span id="custom-selected-pill" class="pill">Chưa chọn</span>
+            </div>
+            <div id="custom-node-editor">
+              <p class="empty-state">👆 Nhấp vào bất kỳ ô vuông/tròn trên sơ đồ SVG để chỉnh giới tính, trạng thái bệnh, thêm vợ/chồng; hoặc bấm nút <strong>+ Con</strong> ngay trên đường hôn nhân.</p>
+            </div>
+          </div>
+
+          <div class="section-box">
+            <div class="section-title-row">
+              <h3>🧬 Phân tích quy luật & Tính toán tức thì</h3>
+              <span id="sync-status-pill" class="pill sync-pill">Đã đồng bộ Tab 2 & 3</span>
+            </div>
+            <p class="helper-text">Chọn một quy luật hợp lệ (✅) để xem kiểu gene tính được trên SVG, bảng lai ở Tab 2 và câu hỏi ở Tab 3:</p>
+            <div id="custom-mode-results" class="custom-mode-results"></div>
+          </div>
+        </div>
+
+        <!-- Standard Student Deduction Controls (visible for textbook cases OR custom quiz mode) -->
+        <div id="student-predict-panel">
+          <div id="step-a-box" class="section-box">
+            <div id="step-a-summary" class="step-a-summary hidden">
+              <div class="step-a-summary-text">
+                <span>✅ <strong>Bước A:</strong> <span id="step-a-solved-label"></span></span>
+              </div>
+              <button id="btn-expand-step-a" class="link-btn" type="button">Xem giải thích ▾</button>
+            </div>
+
+            <div id="step-a-full">
+              <div class="section-title-row">
+                <h3>Bước A: Xác định quy luật di truyền</h3>
+                <div style="display:flex;gap:8px;align-items:center">
+                  <button id="btn-mode-hint" class="link-btn" type="button">Gợi ý dấu hiệu</button>
+                  <button id="btn-collapse-step-a" class="link-btn hidden" type="button">Thu gọn ▲</button>
+                </div>
+              </div>
+              <p class="helper-text">Quan sát phả hệ, bệnh này di truyền theo quy luật nào?</p>
+              <div id="mode-options" class="mode-grid"></div>
+              <div id="mode-feedback" class="feedback-box hidden"></div>
+            </div>
+          </div>
+
+          <div id="step-b-box" class="section-box">
+            <div class="section-title-row">
+              <h3>Bước B: Dự đoán kiểu gene cá thể</h3>
+              <span id="selected-id-pill" class="pill">Chưa chọn cá thể</span>
+            </div>
+            <div id="individual-inspector">
+              <p class="empty-state">👆 Nhấp vào một hình vuông (nam) hoặc hình tròn (nữ) trên phả hệ để suy luận kiểu gene.</p>
+            </div>
+          </div>
+
+          <!-- Next-Tab CTA shown automatically when Tab 1 diagram is solved -->
+          <div id="tab1-next-cta" class="tab1-next-cta hidden"></div>
+
+          <div id="step-walkthrough-box" class="section-box hidden">
+            <h3>🧭 Lập luận từng bước (Dành cho Giáo viên)</h3>
+            <ol id="step-walkthrough-list" class="walkthrough-list"></ol>
+          </div>
+        </div>
+      </div>
+
+      <!-- TAB 2: Virtual Cross & Probability Calculator -->
+      <div id="tab-punnett" class="tab-content">
+        <div class="section-box">
+          <div class="section-title-row">
+            <h3>🔬 Phép lai giả định & Tính xác suất</h3>
+            <span id="punnett-sync-badge" class="pill hidden">Đồng bộ từ SVG</span>
+          </div>
+          <p class="helper-text">Chọn kiểu gene của Bố và Mẹ (hoặc chọn sẵn cặp từ phả hệ), sau đó <strong>tính và điền xác suất</strong> để kiểm tra và xem giải thích từng bước.</p>
+
+          <div class="couple-presets">
+            <label for="preset-couple-select">Chọn nhanh cặp từ phả hệ:</label>
+            <select id="preset-couple-select"></select>
+          </div>
+
+          <div class="parent-selectors">
+            <div class="parent-box">
+              <label for="father-geno">👨 Kiểu gene của Bố:</label>
+              <select id="father-geno"></select>
+            </div>
+            <div class="parent-box">
+              <label for="mother-geno">👩 Kiểu gene của Mẹ:</label>
+              <select id="mother-geno"></select>
+            </div>
+          </div>
+
+          <div id="punnett-result" class="punnett-result"></div>
+        </div>
+      </div>
+
+      <!-- TAB 3: Quiz (Multiple choice + True/False THPT 2025 style) -->
+      <div id="tab-quiz" class="tab-content">
+        <div class="section-box">
+          <div class="section-title-row">
+            <h3>📝 Câu hỏi luyện tập & Đúng/Sai</h3>
+            <span id="quiz-score-pill" class="pill">Điểm: 0</span>
+          </div>
+          <p id="quiz-subtitle" class="helper-text">Thiết kế theo định hướng đánh giá năng lực (SGK Kết nối tri thức & cấu trúc đề TN THPT mới).</p>
+          <div id="quiz-container"></div>
+        </div>
+      </div>
+
+      <!-- TAB 4: Clinical & Real-world Info -->
+      <div id="tab-info" class="tab-content">
+        <div id="disease-info-container" class="disease-info-container"></div>
+      </div>
+    </aside>
+  </main>
+
+  <!-- Challenge (Timed Test) Workspace -->
+  <section id="challenge-workspace" class="challenge-workspace hidden" aria-label="Chế độ Thử thách tính giờ">
+    <div id="challenge-container" class="challenge-shell"></div>
+  </section>
+
+  <!-- Mobile Quick Genotype Bottom Sheet -->
+  <div id="mobile-geno-sheet" class="mobile-geno-sheet hidden" role="dialog" aria-label="Chọn kiểu gene cá thể">
+    <div id="mobile-geno-sheet-content"></div>
+  </div>
+
+  <!-- Entry Welcome / Identity Gate Modal -->
+  <div id="entry-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="entry-title">
+    <div class="modal-card entry-modal-card">
+      <div class="entry-hero">
+        <div class="entry-hero-badge">🧬 Sinh học 12 • Kết nối tri thức với cuộc sống</div>
+        <h2 id="entry-title">Chào mừng đến với Phả Hệ Tương Tác!</h2>
+        <p id="entry-subtitle">Xác nhận tên của bạn để lưu điểm XP, danh hiệu và chọn chế độ học tập phù hợp.</p>
+      </div>
+      <div class="modal-body" id="entry-modal-body"></div>
+    </div>
+  </div>
+
+  <!-- Onboarding Guided Tour Modal -->
+  <div id="tour-modal" class="tour-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="tour-step-title">
+    <div id="tour-card" class="tour-card"></div>
+  </div>
+
+  <!-- Publisher / Classroom Footer -->
+  <footer id="app-footer" class="app-footer"></footer>
+
+  <!-- Convention Modal -->
+  <div id="guide-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="guide-title">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2 id="guide-title">📖 Quy ước Phả hệ chuẩn (Sinh học 12 — KNTT)</h2>
+        <button id="btn-close-guide" class="small-btn" type="button">✕ Đóng</button>
+      </div>
+      <div class="modal-body">
+        <ul class="guide-list">
+          <li><strong>Hình vuông (□):</strong> Giới tính nam. <strong>Hình tròn (○):</strong> Giới tính nữ.</li>
+          <li><strong>Không tô màu:</strong> Không mắc bệnh / tính trạng bình thường.</li>
+          <li><strong>Tô màu đỏ:</strong> Biểu hiện bệnh hoặc tính trạng đang nghiên cứu.</li>
+          <li><strong>Số La Mã (I, II, III...):</strong> Chỉ các thế hệ từ trên xuống dưới.</li>
+          <li><strong>Số Ả Rập (1, 2, 3...):</strong> Chỉ thứ tự cá thể trong từng thế hệ từ trái sang phải.</li>
+          <li><strong>Tạo nhanh & sửa trực tiếp trên SVG:</strong> Chọn <em>Phả hệ tự tạo</em> hoặc bấm <em>🛠️ Sửa sơ đồ</em> để chạm trực tiếp vào cá thể trên sơ đồ SVG, bấm <em>+ Con</em> trên đường hôn nhân và xem toàn bộ Tab 1, Tab 2, Tab 3 tự động tính lại theo thời gian thực.</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+
+  <!-- Export Worksheet Modal -->
+  <div id="export-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="export-title">
+    <div class="modal-card export-modal-card">
+      <div class="modal-header">
+        <h2 id="export-title">🖨️ Xuất phiếu bài tập luyện tập</h2>
+        <button id="btn-close-export" class="small-btn" type="button">✕ Đóng</button>
+      </div>
+      <div class="modal-body">
+        <div class="export-form">
+          <label class="export-field">
+            <span>Tiêu đề phiếu bài tập:</span>
+            <input id="exp-title" type="text" value="PHIẾU HỌC TẬP SINH HỌC 12 — BÀI TẬP PHẢ HỆ" />
+          </label>
+
+          <div class="export-scope-box">
+            <div class="section-title-row">
+              <strong>Chọn bệnh & số lượng sơ đồ cần xuất:</strong>
+              <span id="exp-summary-pill" class="pill sync-pill">1 bệnh × 1 sơ đồ = 1 bài tập</span>
+            </div>
+
+            <div class="export-quick-bar">
+              <button type="button" id="btn-exp-current" class="small-btn">Bệnh hiện tại</button>
+              <button type="button" id="btn-exp-all" class="small-btn">Chọn tất cả</button>
+              <button type="button" id="btn-exp-none" class="small-btn">Bỏ chọn</button>
+              <div class="export-rand-wrap">
+                <span>Ngẫu nhiên</span>
+                <input type="number" id="exp-rand-count" min="1" max="10" value="3" class="num-input" />
+                <span>bệnh</span>
+                <button type="button" id="btn-exp-rand" class="small-btn primary-outline">🎲 Chọn</button>
+              </div>
+            </div>
+
+            <div id="exp-disease-list" class="exp-disease-grid"></div>
+
+            <div class="export-variants-row">
+              <label class="variants-label">
+                <span>Số sơ đồ phả hệ cho mỗi bệnh đã chọn:</span>
+                <select id="exp-variants-count" class="compact-select">
+                  <option value="1">1 sơ đồ / bệnh</option>
+                  <option value="2">2 sơ đồ / bệnh</option>
+                  <option value="3">3 sơ đồ / bệnh</option>
+                  <option value="4">4 sơ đồ / bệnh (tối đa)</option>
+                </select>
+              </label>
+              <button type="button" id="btn-exp-reroll" class="small-btn">🎲 Đổi mẫu sơ đồ ngẫu nhiên</button>
+            </div>
+          </div>
+
+          <div class="export-options-grid">
+            <div class="export-group">
+              <strong>Loại phiếu:</strong>
+              <label class="toggle-chip">
+                <input type="radio" name="exp-role" value="student" checked />
+                <span>📝 Phiếu Học sinh (ẩn đáp án để phát in)</span>
+              </label>
+              <label class="toggle-chip">
+                <input type="radio" name="exp-role" value="teacher" />
+                <span>🔑 Phiếu Giáo viên (kèm đáp án & giải thích)</span>
+              </label>
+            </div>
+
+            <div class="export-group">
+              <strong>Nội dung kèm theo:</strong>
+              <label class="toggle-chip">
+                <input type="checkbox" id="exp-inc-geno" checked />
+                <span>Bảng dự đoán quy luật & kiểu gene từng cá thể</span>
+              </label>
+              <label class="toggle-chip">
+                <input type="checkbox" id="exp-inc-quiz" checked />
+                <span>Câu hỏi trắc nghiệm & Đúng/Sai</span>
+              </label>
+              <label class="toggle-chip">
+                <input type="checkbox" id="exp-inc-info" />
+                <span>Thông tin y học & tư vấn di truyền</span>
+              </label>
+            </div>
+          </div>
+
+          <div class="export-actions">
+            <button id="btn-do-print" class="ctrl-btn export-primary" type="button">🖨️ In ngay / Lưu thành PDF</button>
+            <button id="btn-do-download-html" class="small-btn primary-outline" type="button">💾 Tải file phiếu (.html)</button>
+          </div>
+
+          <div class="export-preview-wrap">
+            <div class="export-preview-label">Xem trước bản in:</div>
+            <div id="export-preview" class="export-preview"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- PIN Unlock Modal -->
+  <div id="pin-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="pin-title">
+    <div class="modal-card" style="max-width:420px">
+      <div class="modal-header">
+        <h2 id="pin-title">🔐 Xác thực Giáo viên / Quản trị</h2>
+        <button id="btn-close-pin" class="small-btn" type="button">✕ Đóng</button>
+      </div>
+      <div class="modal-body">
+        <p class="helper-text" style="margin-top:0">Tính năng này đang được bảo vệ bằng mã PIN để học sinh không bấm nhầm xem đáp án khi luyện tập.</p>
+        <div class="practice-input-row">
+          <input id="pin-verify-input" type="password" class="practice-input" placeholder="Nhập mã PIN giáo viên..." autocomplete="off" />
+          <button id="btn-pin-submit" class="small-btn primary-outline" type="button">Mở khóa</button>
+        </div>
+        <div id="pin-error-box" class="feedback-box error hidden">❌ Mã PIN chưa chính xác. Vui lòng thử lại.</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Admin & Statistics Modal -->
+  <div id="admin-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="admin-title">
+    <div class="modal-card export-modal-card">
+      <div class="modal-header">
+        <h2 id="admin-title">🔐 Quản trị & Thống kê số liệu</h2>
+        <button id="btn-close-admin" class="small-btn" type="button">✕ Đóng</button>
+      </div>
+      <div class="modal-body">
+        <div class="admin-subtabs">
+          <button type="button" class="admin-tab active" data-admintab="stats">📊 Thống kê luyện tập</button>
+          <button type="button" class="admin-tab" data-admintab="controls">🛡️ Quyền quản trị</button>
+          <button type="button" class="admin-tab" data-admintab="cloud">🌐 Thống kê trực tuyến</button>
+        </div>
+
+        <!-- Tab 1: Statistics -->
+        <div id="admin-tab-stats" class="admin-panel active">
+          <div id="admin-stats-content"></div>
+        </div>
+
+        <!-- Tab 2: Admin Controls -->
+        <div id="admin-tab-controls" class="admin-panel">
+          <div class="section-box">
+            <h3>🔑 Bảo vệ bằng Mã PIN Giáo viên</h3>
+            <p class="helper-text">Khi bật khóa PIN, mọi thao tác mở <strong>Chế độ Giáo viên</strong> hoặc <strong>Quản trị</strong> đều yêu cầu nhập PIN (lưu dạng băm SHA-256 trên trình duyệt).</p>
+            <label class="toggle-chip" style="margin-bottom:10px">
+              <input type="checkbox" id="adm-pin-enabled" />
+              <span>Bật khóa PIN bảo vệ Chế độ Giáo viên & Quản trị</span>
+            </label>
+            <div class="practice-input-row">
+              <input type="password" id="adm-new-pin" class="practice-input" placeholder="Nhập mã PIN mới (4–8 ký tự)..." maxlength="12" />
+              <button type="button" id="btn-adm-save-pin" class="small-btn primary-outline">💾 Lưu mã PIN</button>
+              <button type="button" id="btn-adm-lock-now" class="small-btn">🔒 Khóa lại ngay</button>
+            </div>
+            <div id="adm-pin-feedback" class="feedback-box hidden"></div>
+          </div>
+
+          <div class="section-box">
+            <h3>📝 Chế độ Kiểm tra & Hiển thị lớp học</h3>
+            <label class="toggle-chip" style="margin-bottom:10px">
+              <input type="checkbox" id="adm-exam-mode" />
+              <span>Bật <strong>Chế độ Kiểm tra</strong> (ẩn nút Gợi ý ở Bước A và ẩn nút Đáp án ở Tab 2)</span>
+            </label>
+            <div class="admin-form-grid">
+              <label class="export-field">
+                <span>Tên Giáo viên / Tác giả (chân trang & phiếu in):</span>
+                <input type="text" id="adm-teacher-name" placeholder="VD: Cô Nguyễn Thu Hà — Tổ Sinh học" />
+              </label>
+              <label class="export-field">
+                <span>Đơn vị / Trường học:</span>
+                <input type="text" id="adm-school-name" />
+              </label>
+              <label class="export-field">
+                <span>Ghi chú chân trang xuất bản:</span>
+                <input type="text" id="adm-footer-note" />
+              </label>
+            </div>
+            <div style="margin-top:10px;display:flex;gap:8px;align-items:center">
+              <button type="button" id="btn-adm-save-cfg" class="ctrl-btn export-primary">💾 Lưu cấu hình quản trị</button>
+              <span id="adm-cfg-saved" class="pill sync-pill hidden">✅ Đã lưu!</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Tab 3: Online Analytics / Cloud Sync -->
+        <div id="admin-tab-cloud" class="admin-panel">
+          <div class="section-box">
+            <h3>🌐 Kết nối thu thập số liệu nhiều thiết bị khi xuất bản</h3>
+            <p class="helper-text">
+              Trên web tĩnh, thống kê mặc định lưu trên từng thiết bị. Khi thầy/cô xuất bản web lên mạng (GitHub Pages / Netlify) và muốn <strong>gom số liệu truy cập & kết quả làm bài từ điện thoại học sinh về một nơi</strong>, hãy điền một trong hai kênh miễn phí dưới đây:
+            </p>
+            <div class="admin-form-grid">
+              <label class="export-field">
+                <span>1. Mã đo lường Google Analytics 4 (Measurement ID):</span>
+                <input type="text" id="adm-ga4-id" placeholder="VD: G-XXXXXXXXXX" />
+              </label>
+              <label class="export-field">
+                <span>2. Webhook URL nhận dữ liệu JSON (Google Apps Script / Supabase):</span>
+                <input type="text" id="adm-webhook-url" placeholder="https://script.google.com/macros/s/.../exec" />
+              </label>
+            </div>
+            <div style="margin-top:10px;display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+              <button type="button" id="btn-adm-save-cloud" class="ctrl-btn export-primary">💾 Lưu kết nối trực tuyến</button>
+              <span id="adm-cloud-saved" class="pill sync-pill hidden">✅ Đã lưu cấu hình!</span>
+            </div>
+          </div>
+
+          <div class="section-box">
+            <h4>📋 Mã mẫu Google Apps Script (nhận dữ liệu miễn phí vào Google Sheets)</h4>
+            <p class="helper-text">Tạo 1 Google Sheet → Tiện ích mở rộng → Apps Script → dán đoạn mã sau và Triển khai (Web App, quyền Bất kỳ ai) để lấy Webhook URL:</p>
+            <pre class="code-snippet">function doPost(e) {
+  var sheet = SpreadsheetApp.getActiveSpreadsheet().getActiveSheet();
+  var data = JSON.parse(e.postData.contents);
+  sheet.appendRow([data.timestamp, data.nickname || '', data.student_rank || '', data.student_xp || 0, data.event, data.case_id || '', data.correct ?? '', JSON.stringify(data)]);
+  return ContentService.createTextOutput("OK");
+}</pre>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Student Profile, Nickname & Ranks Modal -->
+  <div id="student-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="student-modal-title">
+    <div class="modal-card export-modal-card" style="max-width:780px">
+      <div class="modal-header">
+        <h2 id="student-modal-title">🏅 Hồ sơ Luyện tập & Thăng cấp Danh hiệu</h2>
+        <button id="btn-close-student" class="small-btn" type="button">✕ Đóng</button>
+      </div>
+      <div class="modal-body">
+        <div id="student-rank-hero" class="student-rank-hero"></div>
+
+        <div class="section-box">
+          <h3>🏷️ Lưu Nickname tích lũy điểm</h3>
+          <p class="helper-text" style="margin-top:0">Nhập tên hoặc Nickname (VD: <em>Minh Anh 12A1</em>) để lưu toàn bộ điểm XP, chuỗi đúng và danh hiệu đạt được trên thiết bị này.</p>
+          <div class="practice-input-row">
+            <input id="stu-nickname-input" type="text" class="practice-input" maxlength="32" placeholder="Nhập Nickname / Tên + Lớp của bạn..." autocomplete="off" />
+            <button type="button" id="btn-stu-save-name" class="ctrl-btn export-primary">💾 Lưu Nickname</button>
+            <button type="button" id="btn-stu-new-profile" class="small-btn primary-outline" title="Tạo hoặc chuyển sang hồ sơ học sinh khác khi dùng chung máy">➕ Học sinh khác</button>
+          </div>
+          <div id="stu-name-feedback" class="feedback-box hidden"></div>
+        </div>
+
+        <div class="section-box">
+          <h3>🎖️ Lộ trình Thăng cấp & Danh hiệu Sinh học 12</h3>
+          <div id="student-ranks-grid" class="ranks-grid"></div>
+        </div>
+
+        <div class="section-box">
+          <div class="section-title-row">
+            <h3>🏆 Bảng xếp hạng Hồ sơ trên thiết bị</h3>
+            <span id="stu-count-pill" class="pill">0 hồ sơ</span>
+          </div>
+          <div id="student-leaderboard-wrap"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Floating XP / Level-Up Toast -->
+  <div id="xp-toast" class="xp-toast hidden" role="status" aria-live="polite"></div>
+
+  <!-- Hidden Print Area for window.print() -->
+  <div id="print-area" class="print-area"></div>
+
+  <script src="js/pedigrees.js?v=20261210d"></script>
+  <script src="js/genetics.js?v=20261210d"></script>
+  <script src="js/variants.js?v=20261210d"></script>
+  <script src="js/student.js?v=20261210d"></script>
+  <script src="js/challenge.js?v=20261210d"></script>
+  <script src="js/analytics.js?v=20261210d"></script>
+  <script src="js/app.js?v=20261210d"></script>
+</body>
+</html>
