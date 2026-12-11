@@ -13,7 +13,10 @@ window.APP_ANALYTICS = (function () {
     schoolName: 'Bộ sách Kết nối tri thức với cuộc sống • Sinh học 12',
     footerNote: 'Tài liệu hỗ trợ giảng dạy & tự luyện tập Di truyền học người',
     ga4Id: '',
-    webhookUrl: ''
+    webhookUrl: '',
+    firebaseConfigJson: '',
+    requireAuth: false,
+    teacherEmail: ''
   };
 
   function createEmptyStats() {
@@ -23,6 +26,7 @@ window.APP_ANALYTICS = (function () {
       firstVisit: new Date().toISOString(),
       lastVisit: new Date().toISOString(),
       viewedVariants: [], // "caseId#v"
+      byDevice: {}, // deviceLabel -> count
       totals: {
         stepAAttempts: 0, stepACorrect: 0,
         stepBAttempts: 0, stepBCorrect: 0,
@@ -101,13 +105,18 @@ window.APP_ANALYTICS = (function () {
   }
 
   function getStudentMeta() {
-    if (!window.APP_STUDENT) return {};
-    const p = window.APP_STUDENT.getActiveProfile();
+    const dev = window.APP_CLOUD ? window.APP_CLOUD.detectDeviceMeta() : { os: 'Unknown', formFactor: 'Unknown', deviceLabel: 'Unknown' };
+    const authUser = window.APP_CLOUD ? window.APP_CLOUD.getCurrentUser() : null;
+    const p = window.APP_STUDENT ? window.APP_STUDENT.getActiveProfile() : null;
     return {
-      nickname: p.nickname || 'Khách',
-      student_level: p.rank.level,
-      student_rank: p.rank.title,
-      student_xp: p.xp || 0
+      nickname: (authUser && authUser.displayName) || (p && p.nickname) || 'Khách',
+      auth_email: authUser ? (authUser.email || '') : '',
+      auth_uid: authUser ? authUser.uid : '',
+      device_os: dev.os,
+      device_type: dev.formFactor,
+      student_level: p ? p.rank.level : 1,
+      student_rank: p ? p.rank.title : 'Tập sự Di truyền',
+      student_xp: p ? (p.xp || 0) : 0
     };
   }
 
@@ -151,6 +160,12 @@ window.APP_ANALYTICS = (function () {
   function initSession() {
     stats.sessions = (stats.sessions || 0) + 1;
     stats.lastVisit = new Date().toISOString();
+    if (!stats.byDevice) stats.byDevice = {};
+    if (window.APP_CLOUD) {
+      const dev = window.APP_CLOUD.detectDeviceMeta();
+      stats.byDevice[dev.deviceLabel] = (stats.byDevice[dev.deviceLabel] || 0) + 1;
+      window.APP_CLOUD.init(adminCfg.firebaseConfigJson);
+    }
     saveStats();
     loadGa4IfConfigured();
     sendCloudEvent('session_start', { sessions: stats.sessions });
@@ -202,6 +217,9 @@ window.APP_ANALYTICS = (function () {
     }
     saveStats();
     sendCloudEvent(`practice_${area}`, { case_id: caseId, correct: Boolean(isCorrect) });
+    if (window.APP_CLOUD && window.APP_CLOUD.isReady()) {
+      window.APP_CLOUD.syncUserSnapshot();
+    }
   }
 
   function trackExport(count) {
@@ -244,6 +262,9 @@ window.APP_ANALYTICS = (function () {
     adminCfg = { ...adminCfg, ...partial };
     saveAdminCfg();
     loadGa4IfConfigured();
+    if (window.APP_CLOUD && adminCfg.firebaseConfigJson) {
+      await window.APP_CLOUD.init(adminCfg.firebaseConfigJson);
+    }
     return adminCfg;
   }
 

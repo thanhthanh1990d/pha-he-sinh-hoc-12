@@ -2130,12 +2130,51 @@ body.mode-challenge #practice-workspace {
 }
 
 @media (min-width: 901px) {
-  .mobile-geno-sheet {
+  .mobile-geno-sheet,
+  #mobile-ref-svg-dock {
     display: none !important;
   }
 }
 
 @media (max-width: 900px) {
+  .interaction-panel.card {
+    overflow: visible;
+  }
+  .mobile-sticky-header {
+    position: sticky;
+    top: 0;
+    z-index: 40;
+    background: var(--surface);
+    border-radius: 14px 14px 0 0;
+    box-shadow: 0 3px 12px rgba(15, 23, 42, 0.08);
+  }
+  .mobile-ref-svg-dock {
+    background: #f0f9ff;
+    border-bottom: 1.5px solid #bae6fd;
+    padding: 6px 8px 8px;
+  }
+  .mobile-ref-dock-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 0.85rem;
+    font-weight: 700;
+    color: #0369a1;
+  }
+  .mobile-ref-svg-wrap {
+    background: #ffffff;
+    border: 1px solid #bae6fd;
+    border-radius: 8px;
+    padding: 4px;
+    margin-top: 6px;
+  }
+  .mobile-ref-svg-wrap svg {
+    width: 100%;
+    max-height: 185px;
+    height: auto;
+    display: block;
+  }
   .ch-stage-grid,
   .ch-setup-grid {
     grid-template-columns: 1fr;
@@ -2623,11 +2662,23 @@ body.mode-challenge #practice-workspace {
 
     <!-- Right / Interactive Analysis Panel -->
     <aside class="card interaction-panel" aria-label="Bảng phân tích và thực hành">
-      <div class="subtabs" role="tablist">
-        <button class="subtab active" data-tab="predict" role="tab" aria-selected="true"><span id="subtab-predict-label">1. Dự đoán</span></button>
-        <button class="subtab" data-tab="punnett" role="tab" aria-selected="false">2. Lai & Xác suất</button>
-        <button class="subtab" data-tab="quiz" role="tab" aria-selected="false">3. Trắc nghiệm</button>
-        <button class="subtab" data-tab="info" role="tab" aria-selected="false">4. Hồ sơ bệnh</button>
+      <div id="mobile-sticky-header" class="mobile-sticky-header">
+        <div class="subtabs" role="tablist">
+          <button class="subtab active" data-tab="predict" role="tab" aria-selected="true"><span id="subtab-predict-label">1. Dự đoán</span></button>
+          <button class="subtab" data-tab="punnett" role="tab" aria-selected="false">2. Lai & Xác suất</button>
+          <button class="subtab" data-tab="quiz" role="tab" aria-selected="false">3. Trắc nghiệm</button>
+          <button class="subtab" data-tab="info" role="tab" aria-selected="false">4. Hồ sơ bệnh</button>
+        </div>
+        <!-- Mobile Sticky Pedigree Reference Dock (shown automatically on Tab 2 & Tab 3 on mobile) -->
+        <div id="mobile-ref-svg-dock" class="mobile-ref-svg-dock hidden">
+          <div class="mobile-ref-dock-head">
+            <span id="mobile-ref-dock-title">🧬 Sơ đồ phả hệ tham chiếu</span>
+            <button type="button" id="btn-toggle-ref-dock" class="small-btn mobile-ref-toggle-btn">Thu gọn ▲</button>
+          </div>
+          <div id="mobile-ref-svg-wrap" class="mobile-ref-svg-wrap">
+            <svg id="mobile-ref-svg" viewBox="0 0 760 440" role="img" aria-label="Sơ đồ phả hệ tham chiếu"></svg>
+          </div>
+        </div>
       </div>
 
       <!-- TAB 1: Integrated Predict + Live SVG Builder -->
@@ -2981,9 +3032,46 @@ body.mode-challenge #practice-workspace {
         <!-- Tab 3: Online Analytics / Cloud Sync -->
         <div id="admin-tab-cloud" class="admin-panel">
           <div class="section-box">
-            <h3>🌐 Kết nối thu thập số liệu nhiều thiết bị khi xuất bản</h3>
+            <h3>☁️ Thống kê đa thiết bị & Đăng nhập Tài khoản Google (Firebase Miễn phí)</h3>
             <p class="helper-text">
-              Trên web tĩnh, thống kê mặc định lưu trên từng thiết bị. Khi thầy/cô xuất bản web lên mạng (GitHub Pages / Netlify) và muốn <strong>gom số liệu truy cập & kết quả làm bài từ điện thoại học sinh về một nơi</strong>, hãy điền một trong hai kênh miễn phí dưới đây:
+              Để thống kê chính xác lượt truy cập theo thiết bị (Android, iOS, Máy tính), danh sách học sinh đã đăng ký và kết quả luyện tập tập trung mọi nơi, hãy dán <strong>Firebase Config</strong> từ tài khoản Google của thầy/cô vào bên dưới:
+            </p>
+            <div class="admin-form-grid">
+              <label class="export-field">
+                <span>Email Google Giáo viên (hiển thị & xác nhận quyền):</span>
+                <input type="email" id="adm-teacher-email" placeholder="VD: giaovien@gmail.com" />
+              </label>
+              <label class="toggle-chip" style="align-self:end;margin-bottom:6px">
+                <input type="checkbox" id="adm-require-auth" />
+                <span>🔐 Bắt buộc đăng nhập Google / Tài khoản khi mở app</span>
+              </label>
+            </div>
+            <label class="export-field" style="margin-top:8px">
+              <span>Firebase Web App Config (JSON hoặc đoạn code <code>firebaseConfig</code>):</span>
+              <textarea id="adm-firebase-config" rows="4" class="practice-input" style="font-family:monospace;font-size:0.82rem;resize:vertical" placeholder='{"apiKey":"...","authDomain":"...firebaseapp.com","projectId":"...","appId":"..."}'></textarea>
+            </label>
+            <div style="margin-top:10px;display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+              <button type="button" id="btn-adm-save-firebase" class="ctrl-btn export-primary">💾 Kết nối Firebase Cloud</button>
+              <button type="button" id="btn-adm-google-signin" class="small-btn primary-outline">🔑 Đăng nhập Google ngay</button>
+              <button type="button" id="btn-adm-load-cloud-report" class="small-btn">📊 Tải báo cáo đa thiết bị</button>
+            </div>
+            <div id="adm-firebase-feedback" class="feedback-box hidden" style="margin-top:8px"></div>
+            <div id="adm-cloud-report-wrap" style="margin-top:12px"></div>
+          </div>
+
+          <div class="section-box">
+            <h4>🧭 Hướng dẫn bật miễn phí trong 3 phút bằng Tài khoản Google</h4>
+            <ol style="margin:6px 0 0;padding-left:20px;font-size:0.84rem;color:#334155;line-height:1.5">
+              <li>Đăng nhập <strong>https://console.firebase.google.com/</strong> bằng Gmail của thầy/cô → Bấm <strong>Create a project</strong> (gói Spark miễn phí).</li>
+              <li>Vào <strong>Authentication → Sign-in method</strong> → bật <strong>Google</strong> và <strong>Email/Password</strong>; ở mục <strong>Settings → Authorized domains</strong>, thêm tên miền <code>thanhthanh1990d.github.io</code>.</li>
+              <li>Vào <strong>Firestore Database → Create database</strong> (chế độ Production/Test), sau đó vào <strong>Project settings → Your apps → Web (&lt;/&gt;)</strong> sao chép đoạn <code>firebaseConfig</code> dán vào ô trên (hoặc gửi cho tôi gắn thẳng vào mã nguồn GitHub để mọi điện thoại tự kết nối).</li>
+            </ol>
+          </div>
+
+          <div class="section-box">
+            <h3>🌐 Kênh bổ sung: Google Analytics 4 / Google Sheets Webhook</h3>
+            <p class="helper-text">
+              Dùng thêm khi muốn đo lượt xem trên Google Analytics hoặc đẩy log sự kiện sang Google Sheets:
             </p>
             <div class="admin-form-grid">
               <label class="export-field">
@@ -6168,6 +6256,303 @@ window.APP_CHALLENGE = (function () {
 })();
 
 
+/* === cloud.js === */
+/**
+ * Mô-đun Kết nối Tài khoản Google / Đăng ký người dùng & Thống kê đa thiết bị qua Firebase (Spark miễn phí).
+ * Tự động tải SDK chính thức của Google chỉ khi cấu hình firebaseConfig hợp lệ.
+ */
+window.APP_CLOUD = (function () {
+  // Nếu giáo viên muốn cấu hình sẵn cho toàn bộ học sinh trên mọi thiết bị qua GitHub Pages,
+  // điền object firebaseConfig vào đây hoặc lưu trong Quản trị -> Thống kê trực tuyến.
+  const BUILTIN_FIREBASE_CONFIG = null;
+
+  let fbApp = null;
+  let fbAuth = null;
+  let fbDb = null;
+  let currentUser = null;
+  let initPromise = null;
+  let authListeners = [];
+  let lastLoggedSessionKey = null;
+
+  function detectDeviceMeta() {
+    const ua = navigator.userAgent || '';
+    let os = 'Khác';
+    if (/Android/i.test(ua)) os = 'Android';
+    else if (/iPhone|iPad|iPod/i.test(ua)) os = 'iOS';
+    else if (/Windows/i.test(ua)) os = 'Windows';
+    else if (/Macintosh|Mac OS/i.test(ua)) os = 'macOS';
+    else if (/Linux/i.test(ua)) os = 'Linux';
+
+    const w = window.innerWidth || (screen && screen.width) || 0;
+    let formFactor = 'Máy tính';
+    if (/Mobi|Android.*Mobile|iPhone|iPod/i.test(ua) || (w > 0 && w <= 768)) {
+      formFactor = 'Điện thoại';
+    } else if (/iPad|Tablet/i.test(ua) || (w > 768 && w <= 1024)) {
+      formFactor = 'Máy tính bảng';
+    }
+
+    return {
+      os,
+      formFactor,
+      deviceLabel: `${os} (${formFactor})`,
+      screen: `${window.innerWidth || 0}x${window.innerHeight || 0}`
+    };
+  }
+
+  function parseFirebaseConfig(rawInput) {
+    if (BUILTIN_FIREBASE_CONFIG && BUILTIN_FIREBASE_CONFIG.apiKey && BUILTIN_FIREBASE_CONFIG.projectId) {
+      return BUILTIN_FIREBASE_CONFIG;
+    }
+    if (!rawInput) return null;
+    if (typeof rawInput === 'object' && rawInput.apiKey && rawInput.projectId) return rawInput;
+    const text = String(rawInput).trim();
+    if (!text) return null;
+    try {
+      const parsed = JSON.parse(text);
+      if (parsed && parsed.apiKey && parsed.projectId) return parsed;
+    } catch (e) {
+      // Hỗ trợ dán cả đoạn object JS copy từ Firebase Console (loại bỏ const firebaseConfig = ... ;)
+      try {
+        const match = text.match(/\{[\s\S]*\}/);
+        if (match) {
+          const jsonified = match[0]
+            .replace(/([{,]\s*)([a-zA-Z0-9_]+)\s*:/g, '$1"$2":')
+            .replace(/'/g, '"')
+            .replace(/,\s*}/g, '}');
+          const parsed = JSON.parse(jsonified);
+          if (parsed && parsed.apiKey && parsed.projectId) return parsed;
+        }
+      } catch (e2) {}
+    }
+    return null;
+  }
+
+  function loadScript(src) {
+    return new Promise((resolve, reject) => {
+      if (document.querySelector(`script[src="${src}"]`)) {
+        resolve();
+        return;
+      }
+      const s = document.createElement('script');
+      s.src = src;
+      s.async = true;
+      s.onload = () => resolve();
+      s.onerror = () => reject(new Error(`Không tải được ${src}`));
+      document.head.appendChild(s);
+    });
+  }
+
+  function onAuthChange(cb) {
+    if (typeof cb === 'function') authListeners.push(cb);
+  }
+
+  function notifyAuthChange(user) {
+    currentUser = user || null;
+    authListeners.forEach(cb => {
+      try { cb(currentUser); } catch (e) {}
+    });
+  }
+
+  async function init(rawConfig) {
+    const cfg = parseFirebaseConfig(rawConfig);
+    if (!cfg) return { enabled: false, reason: 'Chưa cấu hình Firebase' };
+    if (fbApp && fbAuth && fbDb) return { enabled: true, user: currentUser };
+    if (initPromise) return initPromise;
+
+    initPromise = (async () => {
+      const BASE = 'https://www.gstatic.com/firebasejs/10.14.1';
+      await loadScript(`${BASE}/firebase-app-compat.js`);
+      await loadScript(`${BASE}/firebase-auth-compat.js`);
+      await loadScript(`${BASE}/firebase-firestore-compat.js`);
+
+      if (!window.firebase) throw new Error('Firebase SDK chưa sẵn sàng');
+      fbApp = window.firebase.apps && window.firebase.apps.length
+        ? window.firebase.app()
+        : window.firebase.initializeApp(cfg);
+      fbAuth = window.firebase.auth();
+      fbDb = window.firebase.firestore();
+
+      await new Promise(resolve => {
+        let resolved = false;
+        fbAuth.onAuthStateChanged(user => {
+          notifyAuthChange(user);
+          if (user) {
+            logVisitAndProfile(user);
+          }
+          if (!resolved) {
+            resolved = true;
+            resolve();
+          }
+        });
+      });
+
+      return { enabled: true, user: currentUser };
+    })().catch(err => {
+      initPromise = null;
+      return { enabled: false, reason: err.message };
+    });
+
+    return initPromise;
+  }
+
+  function isReady() {
+    return Boolean(fbApp && fbAuth && fbDb);
+  }
+
+  function getCurrentUser() {
+    return currentUser;
+  }
+
+  async function signInWithGoogle() {
+    if (!fbAuth) return { ok: false, error: 'Chưa kết nối Firebase Auth trong mục Quản trị.' };
+    const provider = new window.firebase.auth.GoogleAuthProvider();
+    provider.setCustomParameters({ prompt: 'select_account' });
+    try {
+      const res = await fbAuth.signInWithPopup(provider);
+      return { ok: true, user: res.user };
+    } catch (e) {
+      if (e && (e.code === 'auth/popup-blocked' || e.code === 'auth/operation-not-supported-in-this-environment')) {
+        await fbAuth.signInWithRedirect(provider);
+        return { ok: true, redirecting: true };
+      }
+      return { ok: false, error: e.message || 'Đăng nhập Google thất bại.' };
+    }
+  }
+
+  async function registerWithEmail(email, password, displayName) {
+    if (!fbAuth) return { ok: false, error: 'Chưa kết nối Firebase Auth trong mục Quản trị.' };
+    try {
+      const cred = await fbAuth.createUserWithEmailAndPassword(String(email).trim(), String(password));
+      if (displayName && cred.user) {
+        await cred.user.updateProfile({ displayName: String(displayName).trim() });
+        notifyAuthChange(fbAuth.currentUser);
+      }
+      return { ok: true, user: fbAuth.currentUser };
+    } catch (e) {
+      return { ok: false, error: e.message || 'Đăng ký tài khoản thất bại.' };
+    }
+  }
+
+  async function signInWithEmail(email, password) {
+    if (!fbAuth) return { ok: false, error: 'Chưa kết nối Firebase Auth.' };
+    try {
+      const cred = await fbAuth.signInWithEmailAndPassword(String(email).trim(), String(password));
+      return { ok: true, user: cred.user };
+    } catch (e) {
+      return { ok: false, error: e.message || 'Sai email hoặc mật khẩu.' };
+    }
+  }
+
+  async function signOut() {
+    if (!fbAuth) return;
+    await fbAuth.signOut();
+    notifyAuthChange(null);
+  }
+
+  async function logVisitAndProfile(user) {
+    if (!fbDb || !user) return;
+    const sessionTag = `${user.uid}_${new Date().toISOString().slice(0, 13)}`;
+    if (lastLoggedSessionKey === sessionTag) return;
+    lastLoggedSessionKey = sessionTag;
+
+    const dev = detectDeviceMeta();
+    const stu = window.APP_STUDENT ? window.APP_STUDENT.getActiveProfile() : null;
+    try {
+      await fbDb.collection('visits').add({
+        uid: user.uid,
+        email: user.email || '',
+        displayName: user.displayName || (stu && stu.nickname) || 'Người dùng',
+        os: dev.os,
+        formFactor: dev.formFactor,
+        deviceLabel: dev.deviceLabel,
+        screen: dev.screen,
+        tsMs: Date.now(),
+        createdAt: new Date().toISOString()
+      });
+
+      await syncUserSnapshot(user);
+    } catch (e) {}
+  }
+
+  async function syncUserSnapshot(userOverride) {
+    const user = userOverride || currentUser;
+    if (!fbDb || !user) return;
+    const dev = detectDeviceMeta();
+    const stu = window.APP_STUDENT ? window.APP_STUDENT.getActiveProfile() : null;
+    const st = window.APP_ANALYTICS ? window.APP_ANALYTICS.getStats() : null;
+    try {
+      await fbDb.collection('users').doc(user.uid).set({
+        uid: user.uid,
+        email: user.email || '',
+        displayName: user.displayName || (stu && stu.nickname) || user.email || 'Học sinh',
+        xp: stu ? (stu.xp || 0) : 0,
+        level: stu ? stu.rank.level : 1,
+        rankTitle: stu ? stu.rank.title : 'Tập sự Di truyền',
+        completedVariants: stu ? (stu.completedVariants || []).length : 0,
+        correctActions: stu ? (stu.correctActions || 0) : 0,
+        totalActions: stu ? (stu.totalActions || 0) : 0,
+        localSessions: st ? (st.sessions || 1) : 1,
+        lastDevice: dev.deviceLabel,
+        lastSeenMs: Date.now(),
+        lastSeenIso: new Date().toISOString()
+      }, { merge: true });
+    } catch (e) {}
+  }
+
+  async function fetchCrossDeviceReport() {
+    if (!fbDb) return { ok: false, error: 'Chưa kết nối Firebase.' };
+    if (!currentUser) return { ok: false, error: 'Vui lòng đăng nhập tài khoản Google (giáo viên) trước khi tải báo cáo đa thiết bị.' };
+
+    try {
+      const visitsSnap = await fbDb.collection('visits').orderBy('tsMs', 'desc').limit(500).get();
+      const usersSnap = await fbDb.collection('users').orderBy('xp', 'desc').limit(200).get();
+
+      const visits = [];
+      const deviceCounts = {};
+      const osCounts = {};
+      visitsSnap.forEach(doc => {
+        const d = doc.data();
+        visits.push(d);
+        const ff = d.formFactor || 'Khác';
+        deviceCounts[ff] = (deviceCounts[ff] || 0) + 1;
+        const os = d.os || 'Khác';
+        osCounts[os] = (osCounts[os] || 0) + 1;
+      });
+
+      const users = [];
+      usersSnap.forEach(doc => users.push(doc.data()));
+
+      return {
+        ok: true,
+        totalVisits: visits.length,
+        uniqueUsers: users.length,
+        deviceCounts,
+        osCounts,
+        users,
+        recentVisits: visits.slice(0, 25)
+      };
+    } catch (e) {
+      return { ok: false, error: e.message || 'Không có quyền đọc báo cáo hoặc chưa tạo Firestore Rules.' };
+    }
+  }
+
+  return {
+    detectDeviceMeta,
+    parseFirebaseConfig,
+    init,
+    isReady,
+    getCurrentUser,
+    onAuthChange,
+    signInWithGoogle,
+    registerWithEmail,
+    signInWithEmail,
+    signOut,
+    syncUserSnapshot,
+    fetchCrossDeviceReport
+  };
+})();
+
+
 /* === analytics.js === */
 /**
  * Mô-đun Quản trị & Thống kê số liệu truy cập, luyện tập (lưu cục bộ + hỗ trợ GA4 / Webhook khi xuất bản).
@@ -6184,7 +6569,10 @@ window.APP_ANALYTICS = (function () {
     schoolName: 'Bộ sách Kết nối tri thức với cuộc sống • Sinh học 12',
     footerNote: 'Tài liệu hỗ trợ giảng dạy & tự luyện tập Di truyền học người',
     ga4Id: '',
-    webhookUrl: ''
+    webhookUrl: '',
+    firebaseConfigJson: '',
+    requireAuth: false,
+    teacherEmail: ''
   };
 
   function createEmptyStats() {
@@ -6194,6 +6582,7 @@ window.APP_ANALYTICS = (function () {
       firstVisit: new Date().toISOString(),
       lastVisit: new Date().toISOString(),
       viewedVariants: [], // "caseId#v"
+      byDevice: {}, // deviceLabel -> count
       totals: {
         stepAAttempts: 0, stepACorrect: 0,
         stepBAttempts: 0, stepBCorrect: 0,
@@ -6272,13 +6661,18 @@ window.APP_ANALYTICS = (function () {
   }
 
   function getStudentMeta() {
-    if (!window.APP_STUDENT) return {};
-    const p = window.APP_STUDENT.getActiveProfile();
+    const dev = window.APP_CLOUD ? window.APP_CLOUD.detectDeviceMeta() : { os: 'Unknown', formFactor: 'Unknown', deviceLabel: 'Unknown' };
+    const authUser = window.APP_CLOUD ? window.APP_CLOUD.getCurrentUser() : null;
+    const p = window.APP_STUDENT ? window.APP_STUDENT.getActiveProfile() : null;
     return {
-      nickname: p.nickname || 'Khách',
-      student_level: p.rank.level,
-      student_rank: p.rank.title,
-      student_xp: p.xp || 0
+      nickname: (authUser && authUser.displayName) || (p && p.nickname) || 'Khách',
+      auth_email: authUser ? (authUser.email || '') : '',
+      auth_uid: authUser ? authUser.uid : '',
+      device_os: dev.os,
+      device_type: dev.formFactor,
+      student_level: p ? p.rank.level : 1,
+      student_rank: p ? p.rank.title : 'Tập sự Di truyền',
+      student_xp: p ? (p.xp || 0) : 0
     };
   }
 
@@ -6322,6 +6716,12 @@ window.APP_ANALYTICS = (function () {
   function initSession() {
     stats.sessions = (stats.sessions || 0) + 1;
     stats.lastVisit = new Date().toISOString();
+    if (!stats.byDevice) stats.byDevice = {};
+    if (window.APP_CLOUD) {
+      const dev = window.APP_CLOUD.detectDeviceMeta();
+      stats.byDevice[dev.deviceLabel] = (stats.byDevice[dev.deviceLabel] || 0) + 1;
+      window.APP_CLOUD.init(adminCfg.firebaseConfigJson);
+    }
     saveStats();
     loadGa4IfConfigured();
     sendCloudEvent('session_start', { sessions: stats.sessions });
@@ -6373,6 +6773,9 @@ window.APP_ANALYTICS = (function () {
     }
     saveStats();
     sendCloudEvent(`practice_${area}`, { case_id: caseId, correct: Boolean(isCorrect) });
+    if (window.APP_CLOUD && window.APP_CLOUD.isReady()) {
+      window.APP_CLOUD.syncUserSnapshot();
+    }
   }
 
   function trackExport(count) {
@@ -6415,6 +6818,9 @@ window.APP_ANALYTICS = (function () {
     adminCfg = { ...adminCfg, ...partial };
     saveAdminCfg();
     loadGa4IfConfigured();
+    if (window.APP_CLOUD && adminCfg.firebaseConfigJson) {
+      await window.APP_CLOUD.init(adminCfg.firebaseConfigJson);
+    }
     return adminCfg;
   }
 
@@ -6534,6 +6940,7 @@ window.APP_ANALYTICS = (function () {
   const ANALYTICS = window.APP_ANALYTICS;
   const STUDENT = window.APP_STUDENT;
   const CHALLENGE = window.APP_CHALLENGE;
+  const CLOUD = window.APP_CLOUD;
 
   let xpToastTimer = null;
   let audioCtx = null;
@@ -6566,6 +6973,8 @@ window.APP_ANALYTICS = (function () {
     // Vai trò, Chế độ Học tập & Âm thanh hiệu ứng
     userRole: 'student', // 'student' | 'teacher'
     appMode: 'practice', // 'practice' | 'challenge'
+    activeSubtab: 'predict', // 'predict' | 'punnett' | 'quiz' | 'info'
+    refDockCollapsed: false,
     soundEnabled: true,
     challenge: {
       phase: 'setup', // 'setup' | 'running' | 'finished'
@@ -7046,6 +7455,15 @@ window.APP_ANALYTICS = (function () {
   }
 
   function init() {
+    if (CLOUD) {
+      CLOUD.onAuthChange(user => {
+        if (user && STUDENT) {
+          const nm = user.displayName || (user.email ? user.email.split('@')[0] : 'Học sinh');
+          STUDENT.saveNickname(nm);
+          renderStudentPill();
+        }
+      });
+    }
     ANALYTICS.initSession();
     renderDiseaseTabs();
     bindTopControls();
@@ -7548,6 +7966,13 @@ window.APP_ANALYTICS = (function () {
         $('btn-disease-toggle').setAttribute('aria-expanded', isOpen ? 'true' : 'false');
       });
     }
+
+    if ($('btn-toggle-ref-dock')) {
+      $('btn-toggle-ref-dock').addEventListener('click', () => {
+        state.refDockCollapsed = !state.refDockCollapsed;
+        renderMobileRefDock();
+      });
+    }
     document.querySelectorAll('[data-appmode]').forEach(btn => {
       btn.addEventListener('click', () => {
         setAppMode(btn.dataset.appmode);
@@ -7848,7 +8273,33 @@ window.APP_ANALYTICS = (function () {
     });
   }
 
+  function renderMobileRefDock() {
+    const dock = $('mobile-ref-svg-dock');
+    const svgRef = $('mobile-ref-svg');
+    const srcSvg = $('pedigree-svg');
+    const wrap = $('mobile-ref-svg-wrap');
+    const btn = $('btn-toggle-ref-dock');
+    const titleEl = $('mobile-ref-dock-title');
+    if (!dock || !svgRef || !srcSvg) return;
+
+    const isCustomEdit = state.caseId === 'custom' && state.customEditing;
+    const show = state.appMode === 'practice' && !isCustomEdit && (state.activeSubtab === 'punnett' || state.activeSubtab === 'quiz');
+    dock.classList.toggle('hidden', !show);
+    if (!show) return;
+
+    const c = getCase();
+    if (titleEl) {
+      titleEl.textContent = `🧬 ${c.shortName} (${c.variantLabel || 'Sơ đồ #1'}/${c.variantCount || 1})`;
+    }
+    if (wrap) wrap.classList.toggle('hidden', state.refDockCollapsed);
+    if (btn) btn.textContent = state.refDockCollapsed ? 'Hiện sơ đồ ▼' : 'Thu gọn ▲';
+
+    // Nhân bản SVG kèm các kiểu gene đã giải mã ở Tab 1, loại bỏ id trùng lặp
+    svgRef.innerHTML = srcSvg.innerHTML.replace(/\sid="[^"]*"/g, '');
+  }
+
   function switchToSubtab(tabName) {
+    state.activeSubtab = tabName;
     document.querySelectorAll('.subtab').forEach(b => {
       const isTarget = b.dataset.tab === tabName;
       b.classList.toggle('active', isTarget);
@@ -7858,9 +8309,12 @@ window.APP_ANALYTICS = (function () {
     const targetPanel = $(`tab-${tabName}`);
     if (targetPanel) {
       targetPanel.classList.add('active');
-      if (window.innerWidth <= 900) {
-        const tabsBar = document.querySelector('.subtabs');
-        if (tabsBar) tabsBar.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+    renderMobileRefDock();
+    if (targetPanel && window.innerWidth <= 900) {
+      const stickyHead = $('mobile-sticky-header') || document.querySelector('.subtabs');
+      if (stickyHead && (tabName === 'punnett' || tabName === 'quiz')) {
+        try { stickyHead.scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch (e) {}
       }
     }
   }
@@ -8463,6 +8917,8 @@ window.APP_ANALYTICS = (function () {
         else if (act === 'del') deleteNodeFromCustomTree(uid);
       });
     });
+
+    renderMobileRefDock();
   }
 
   function renderCustomBuilderPanel() {
@@ -9585,6 +10041,10 @@ window.APP_ANALYTICS = (function () {
     $('adm-footer-note').value = cfg.footerNote || '';
     $('adm-ga4-id').value = cfg.ga4Id || '';
     $('adm-webhook-url').value = cfg.webhookUrl || '';
+    if ($('adm-teacher-email')) $('adm-teacher-email').value = cfg.teacherEmail || '';
+    if ($('adm-require-auth')) $('adm-require-auth').checked = Boolean(cfg.requireAuth);
+    if ($('adm-firebase-config')) $('adm-firebase-config').value = cfg.firebaseConfigJson || '';
+    if ($('adm-firebase-feedback')) $('adm-firebase-feedback').classList.add('hidden');
     $('adm-cfg-saved').classList.add('hidden');
     $('adm-cloud-saved').classList.add('hidden');
   }
@@ -9613,7 +10073,7 @@ window.APP_ANALYTICS = (function () {
         <div class="kpi-card">
           <div class="kpi-label">Lượt truy cập (Phiên)</div>
           <div class="kpi-val">${st.sessions}</div>
-          <div class="kpi-sub">Thời gian học: ~${mins} phút</div>
+          <div class="kpi-sub">Thời gian học: ~${mins} phút • ${Object.entries(st.byDevice || {}).map(([k, v]) => `${escapeHtml(k)}: ${v}`).join(', ') || 'Cục bộ'}</div>
         </div>
         <div class="kpi-card">
           <div class="kpi-label">Sơ đồ đã khám phá</div>
@@ -9989,6 +10449,102 @@ window.APP_ANALYTICS = (function () {
       });
       $('adm-cloud-saved').classList.remove('hidden');
     };
+
+    if ($('btn-adm-save-firebase')) {
+      $('btn-adm-save-firebase').onclick = async () => {
+        const fb = $('adm-firebase-feedback');
+        const raw = $('adm-firebase-config').value.trim();
+        await ANALYTICS.updateAdminConfig({
+          teacherEmail: $('adm-teacher-email').value.trim(),
+          requireAuth: $('adm-require-auth').checked,
+          firebaseConfigJson: raw
+        });
+        const res = CLOUD ? await CLOUD.init(raw) : { enabled: false, reason: 'Thiếu module Cloud' };
+        fb.classList.remove('hidden');
+        if (res.enabled) {
+          fb.className = 'feedback-box success';
+          fb.textContent = '✅ Đã kết nối Firebase Authentication & Firestore thành công!';
+        } else {
+          fb.className = 'feedback-box error';
+          fb.textContent = `⚠️ ${res.reason || 'Cấu hình Firebase chưa hợp lệ.'}`;
+        }
+      };
+    }
+
+    if ($('btn-adm-google-signin')) {
+      $('btn-adm-google-signin').onclick = async () => {
+        const fb = $('adm-firebase-feedback');
+        if (!CLOUD || !CLOUD.isReady()) {
+          fb.className = 'feedback-box error';
+          fb.textContent = '⚠️ Vui lòng dán và Lưu Firebase Config hợp lệ trước khi đăng nhập Google.';
+          fb.classList.remove('hidden');
+          return;
+        }
+        const res = await CLOUD.signInWithGoogle();
+        fb.classList.remove('hidden');
+        if (res.ok && res.user) {
+          fb.className = 'feedback-box success';
+          fb.textContent = `✅ Đã đăng nhập Google: ${res.user.displayName || ''} (${res.user.email || ''})`;
+        } else if (!res.ok) {
+          fb.className = 'feedback-box error';
+          fb.textContent = `❌ ${res.error}`;
+        }
+      };
+    }
+
+    if ($('btn-adm-load-cloud-report')) {
+      $('btn-adm-load-cloud-report').onclick = async () => {
+        const wrap = $('adm-cloud-report-wrap');
+        if (!CLOUD || !CLOUD.isReady()) {
+          wrap.innerHTML = '<div class="feedback-box error">⚠️ Chưa kết nối Firebase Config. Hãy dán Firebase Config ở trên để bật thống kê đa thiết bị.</div>';
+          return;
+        }
+        wrap.innerHTML = '<p class="helper-text">⏳ Đang tải số liệu từ tất cả thiết bị...</p>';
+        const rep = await CLOUD.fetchCrossDeviceReport();
+        if (!rep.ok) {
+          wrap.innerHTML = `<div class="feedback-box error">❌ ${escapeHtml(rep.error)}</div>`;
+          return;
+        }
+        const devSummary = Object.entries(rep.deviceCounts).map(([k, v]) => `${k}: <strong>${v}</strong>`).join(' • ') || 'Chưa có';
+        const osSummary = Object.entries(rep.osCounts).map(([k, v]) => `${k}: <strong>${v}</strong>`).join(' • ') || 'Chưa có';
+        wrap.innerHTML = `
+          <div class="kpi-grid">
+            <div class="kpi-card">
+              <div class="kpi-label">Tổng lượt truy cập (Cloud)</div>
+              <div class="kpi-val">${rep.totalVisits}</div>
+              <div class="kpi-sub">${devSummary}</div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-label">Tài khoản đã đăng nhập</div>
+              <div class="kpi-val">${rep.uniqueUsers}</div>
+              <div class="kpi-sub">${osSummary}</div>
+            </div>
+          </div>
+          <div class="admin-table-wrap">
+            <table class="ws-geno-table">
+              <thead>
+                <tr>
+                  <th>Họ tên / Tài khoản Google</th>
+                  <th>Email</th>
+                  <th>Cấp & XP</th>
+                  <th>Thiết bị gần nhất</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${rep.users.map(u => `
+                  <tr>
+                    <td><strong>${escapeHtml(u.displayName || '')}</strong></td>
+                    <td>${escapeHtml(u.email || '')}</td>
+                    <td>Lv.${u.level || 1} (${u.xp || 0} XP)</td>
+                    <td>${escapeHtml(u.lastDevice || '')}</td>
+                  </tr>
+                `).join('')}
+              </tbody>
+            </table>
+          </div>
+        `;
+      };
+    }
   }
 
   /* ================= ENTRY WELCOME MODAL ================= */
@@ -9999,11 +10555,44 @@ window.APP_ANALYTICS = (function () {
 
     const lastNamed = STUDENT.getLastNamedProfile();
     const allNamed = STUDENT.getAllProfiles().filter(p => !p.isGuest);
+    const admCfg = ANALYTICS.getAdminConfig();
+    const cloudReady = Boolean(CLOUD && CLOUD.isReady());
+    const cloudUser = cloudReady ? CLOUD.getCurrentUser() : null;
+    const mustLogin = Boolean(admCfg.requireAuth && cloudReady && !cloudUser);
     let chosenStartMode = state.appMode || 'practice';
 
     const renderEntryBody = () => {
+      const curCloudUser = cloudReady ? CLOUD.getCurrentUser() : null;
       body.innerHTML = `
-        ${lastNamed ? `
+        ${cloudReady ? `
+          <div class="section-box" style="background:#eff6ff;border-color:#93c5fd;margin-bottom:10px">
+            ${curCloudUser ? `
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+                <div>✅ Đã đăng nhập: <strong>${escapeHtml(curCloudUser.displayName || curCloudUser.email)}</strong></div>
+                <button type="button" id="btn-entry-signout" class="small-btn">Đăng xuất</button>
+              </div>
+            ` : `
+              <strong style="display:block;margin-bottom:6px">🔑 Đăng nhập / Đăng ký tài khoản (đồng bộ thống kê)</strong>
+              <button type="button" id="btn-entry-google" class="ctrl-btn export-primary" style="width:100%;justify-content:center;margin-bottom:8px">
+                🌐 Đăng nhập bằng Tài khoản Google
+              </button>
+              <div style="display:grid;gap:6px">
+                <input id="entry-auth-name" type="text" class="practice-input" placeholder="Họ tên / Nickname (khi đăng ký mới)..." />
+                <div class="practice-input-row">
+                  <input id="entry-auth-email" type="email" class="practice-input" placeholder="Email..." />
+                  <input id="entry-auth-pass" type="password" class="practice-input" placeholder="Mật khẩu (>=6 ký tự)..." />
+                </div>
+                <div style="display:flex;gap:8px;flex-wrap:wrap">
+                  <button type="button" id="btn-entry-email-login" class="small-btn primary-outline">Đăng nhập Email</button>
+                  <button type="button" id="btn-entry-email-reg" class="small-btn">Đăng ký tài khoản mới</button>
+                </div>
+              </div>
+              <div id="entry-cloud-err" class="feedback-box error hidden" style="margin-top:6px"></div>
+            `}
+          </div>
+        ` : ''}
+
+        ${lastNamed && !mustLogin ? `
           <div class="entry-returning-card">
             <div style="font-size:0.98rem;font-weight:800;color:#14532d">👋 Chào mừng <strong>${escapeHtml(lastNamed.displayName)}</strong> quay trở lại!</div>
             <div style="font-size:0.86rem;color:#166534;margin:4px 0 10px">
@@ -10059,17 +10648,10 @@ window.APP_ANALYTICS = (function () {
         </div>
 
         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;padding-top:8px;border-top:1px solid var(--border)">
-          <button type="button" id="btn-entry-guest" class="link-btn">Vào nhanh với tư cách Khách</button>
+          ${mustLogin ? '<span style="font-size:0.8rem;color:#b45309">⚠️ Giáo viên yêu cầu đăng nhập tài khoản Google / Email để bắt đầu.</span>' : '<button type="button" id="btn-entry-guest" class="link-btn">Vào nhanh với tư cách Khách</button>'}
           <button type="button" id="btn-entry-teacher" class="small-btn accent-outline">👩‍🏫 Tôi là Giáo viên</button>
         </div>
       `;
-
-      body.querySelectorAll('[data-entry-mode]').forEach(btn => {
-        btn.onclick = () => {
-          chosenStartMode = btn.dataset.entryMode;
-          body.querySelectorAll('[data-entry-mode]').forEach(b => b.classList.toggle('active', b === btn));
-        };
-      });
 
       const finishAsStudent = () => {
         const wantTour = $('chk-entry-tour') && $('chk-entry-tour').checked;
@@ -10081,6 +10663,64 @@ window.APP_ANALYTICS = (function () {
           setTimeout(() => openOnboardingTour(), 180);
         }
       };
+
+      if ($('btn-entry-google') && CLOUD) {
+        $('btn-entry-google').onclick = async () => {
+          const res = await CLOUD.signInWithGoogle();
+          if (res.ok && res.user) {
+            STUDENT.saveNickname(res.user.displayName || res.user.email.split('@')[0]);
+            finishAsStudent();
+          } else if (!res.ok) {
+            const err = $('entry-cloud-err');
+            err.textContent = `❌ ${res.error}`;
+            err.classList.remove('hidden');
+          }
+        };
+      }
+      if ($('btn-entry-email-reg') && CLOUD) {
+        $('btn-entry-email-reg').onclick = async () => {
+          const nm = $('entry-auth-name').value.trim();
+          const em = $('entry-auth-email').value.trim();
+          const pw = $('entry-auth-pass').value;
+          const res = await CLOUD.registerWithEmail(em, pw, nm);
+          if (res.ok && res.user) {
+            STUDENT.saveNickname(nm || em.split('@')[0]);
+            finishAsStudent();
+          } else {
+            const err = $('entry-cloud-err');
+            err.textContent = `❌ ${res.error}`;
+            err.classList.remove('hidden');
+          }
+        };
+      }
+      if ($('btn-entry-email-login') && CLOUD) {
+        $('btn-entry-email-login').onclick = async () => {
+          const em = $('entry-auth-email').value.trim();
+          const pw = $('entry-auth-pass').value;
+          const res = await CLOUD.signInWithEmail(em, pw);
+          if (res.ok && res.user) {
+            STUDENT.saveNickname(res.user.displayName || em.split('@')[0]);
+            finishAsStudent();
+          } else {
+            const err = $('entry-cloud-err');
+            err.textContent = `❌ ${res.error}`;
+            err.classList.remove('hidden');
+          }
+        };
+      }
+      if ($('btn-entry-signout') && CLOUD) {
+        $('btn-entry-signout').onclick = async () => {
+          await CLOUD.signOut();
+          renderEntryBody();
+        };
+      }
+
+      body.querySelectorAll('[data-entry-mode]').forEach(btn => {
+        btn.onclick = () => {
+          chosenStartMode = btn.dataset.entryMode;
+          body.querySelectorAll('[data-entry-mode]').forEach(b => b.classList.toggle('active', b === btn));
+        };
+      });
 
       if ($('btn-entry-continue') && lastNamed) {
         $('btn-entry-continue').onclick = () => {
@@ -10116,9 +10756,11 @@ window.APP_ANALYTICS = (function () {
         }
       });
 
-      $('btn-entry-guest').onclick = () => {
-        finishAsStudent();
-      };
+      if ($('btn-entry-guest')) {
+        $('btn-entry-guest').onclick = () => {
+          finishAsStudent();
+        };
+      }
 
       $('btn-entry-teacher').onclick = () => {
         const enterTeacher = () => {

@@ -4,6 +4,7 @@
   const ANALYTICS = window.APP_ANALYTICS;
   const STUDENT = window.APP_STUDENT;
   const CHALLENGE = window.APP_CHALLENGE;
+  const CLOUD = window.APP_CLOUD;
 
   let xpToastTimer = null;
   let audioCtx = null;
@@ -36,6 +37,8 @@
     // Vai trò, Chế độ Học tập & Âm thanh hiệu ứng
     userRole: 'student', // 'student' | 'teacher'
     appMode: 'practice', // 'practice' | 'challenge'
+    activeSubtab: 'predict', // 'predict' | 'punnett' | 'quiz' | 'info'
+    refDockCollapsed: false,
     soundEnabled: true,
     challenge: {
       phase: 'setup', // 'setup' | 'running' | 'finished'
@@ -516,6 +519,15 @@
   }
 
   function init() {
+    if (CLOUD) {
+      CLOUD.onAuthChange(user => {
+        if (user && STUDENT) {
+          const nm = user.displayName || (user.email ? user.email.split('@')[0] : 'Học sinh');
+          STUDENT.saveNickname(nm);
+          renderStudentPill();
+        }
+      });
+    }
     ANALYTICS.initSession();
     renderDiseaseTabs();
     bindTopControls();
@@ -1018,6 +1030,13 @@
         $('btn-disease-toggle').setAttribute('aria-expanded', isOpen ? 'true' : 'false');
       });
     }
+
+    if ($('btn-toggle-ref-dock')) {
+      $('btn-toggle-ref-dock').addEventListener('click', () => {
+        state.refDockCollapsed = !state.refDockCollapsed;
+        renderMobileRefDock();
+      });
+    }
     document.querySelectorAll('[data-appmode]').forEach(btn => {
       btn.addEventListener('click', () => {
         setAppMode(btn.dataset.appmode);
@@ -1318,7 +1337,33 @@
     });
   }
 
+  function renderMobileRefDock() {
+    const dock = $('mobile-ref-svg-dock');
+    const svgRef = $('mobile-ref-svg');
+    const srcSvg = $('pedigree-svg');
+    const wrap = $('mobile-ref-svg-wrap');
+    const btn = $('btn-toggle-ref-dock');
+    const titleEl = $('mobile-ref-dock-title');
+    if (!dock || !svgRef || !srcSvg) return;
+
+    const isCustomEdit = state.caseId === 'custom' && state.customEditing;
+    const show = state.appMode === 'practice' && !isCustomEdit && (state.activeSubtab === 'punnett' || state.activeSubtab === 'quiz');
+    dock.classList.toggle('hidden', !show);
+    if (!show) return;
+
+    const c = getCase();
+    if (titleEl) {
+      titleEl.textContent = `🧬 ${c.shortName} (${c.variantLabel || 'Sơ đồ #1'}/${c.variantCount || 1})`;
+    }
+    if (wrap) wrap.classList.toggle('hidden', state.refDockCollapsed);
+    if (btn) btn.textContent = state.refDockCollapsed ? 'Hiện sơ đồ ▼' : 'Thu gọn ▲';
+
+    // Nhân bản SVG kèm các kiểu gene đã giải mã ở Tab 1, loại bỏ id trùng lặp
+    svgRef.innerHTML = srcSvg.innerHTML.replace(/\sid="[^"]*"/g, '');
+  }
+
   function switchToSubtab(tabName) {
+    state.activeSubtab = tabName;
     document.querySelectorAll('.subtab').forEach(b => {
       const isTarget = b.dataset.tab === tabName;
       b.classList.toggle('active', isTarget);
@@ -1328,9 +1373,12 @@
     const targetPanel = $(`tab-${tabName}`);
     if (targetPanel) {
       targetPanel.classList.add('active');
-      if (window.innerWidth <= 900) {
-        const tabsBar = document.querySelector('.subtabs');
-        if (tabsBar) tabsBar.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+    renderMobileRefDock();
+    if (targetPanel && window.innerWidth <= 900) {
+      const stickyHead = $('mobile-sticky-header') || document.querySelector('.subtabs');
+      if (stickyHead && (tabName === 'punnett' || tabName === 'quiz')) {
+        try { stickyHead.scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch (e) {}
       }
     }
   }
@@ -1933,6 +1981,8 @@
         else if (act === 'del') deleteNodeFromCustomTree(uid);
       });
     });
+
+    renderMobileRefDock();
   }
 
   function renderCustomBuilderPanel() {
@@ -3055,6 +3105,10 @@
     $('adm-footer-note').value = cfg.footerNote || '';
     $('adm-ga4-id').value = cfg.ga4Id || '';
     $('adm-webhook-url').value = cfg.webhookUrl || '';
+    if ($('adm-teacher-email')) $('adm-teacher-email').value = cfg.teacherEmail || '';
+    if ($('adm-require-auth')) $('adm-require-auth').checked = Boolean(cfg.requireAuth);
+    if ($('adm-firebase-config')) $('adm-firebase-config').value = cfg.firebaseConfigJson || '';
+    if ($('adm-firebase-feedback')) $('adm-firebase-feedback').classList.add('hidden');
     $('adm-cfg-saved').classList.add('hidden');
     $('adm-cloud-saved').classList.add('hidden');
   }
@@ -3083,7 +3137,7 @@
         <div class="kpi-card">
           <div class="kpi-label">Lượt truy cập (Phiên)</div>
           <div class="kpi-val">${st.sessions}</div>
-          <div class="kpi-sub">Thời gian học: ~${mins} phút</div>
+          <div class="kpi-sub">Thời gian học: ~${mins} phút • ${Object.entries(st.byDevice || {}).map(([k, v]) => `${escapeHtml(k)}: ${v}`).join(', ') || 'Cục bộ'}</div>
         </div>
         <div class="kpi-card">
           <div class="kpi-label">Sơ đồ đã khám phá</div>
@@ -3459,6 +3513,102 @@
       });
       $('adm-cloud-saved').classList.remove('hidden');
     };
+
+    if ($('btn-adm-save-firebase')) {
+      $('btn-adm-save-firebase').onclick = async () => {
+        const fb = $('adm-firebase-feedback');
+        const raw = $('adm-firebase-config').value.trim();
+        await ANALYTICS.updateAdminConfig({
+          teacherEmail: $('adm-teacher-email').value.trim(),
+          requireAuth: $('adm-require-auth').checked,
+          firebaseConfigJson: raw
+        });
+        const res = CLOUD ? await CLOUD.init(raw) : { enabled: false, reason: 'Thiếu module Cloud' };
+        fb.classList.remove('hidden');
+        if (res.enabled) {
+          fb.className = 'feedback-box success';
+          fb.textContent = '✅ Đã kết nối Firebase Authentication & Firestore thành công!';
+        } else {
+          fb.className = 'feedback-box error';
+          fb.textContent = `⚠️ ${res.reason || 'Cấu hình Firebase chưa hợp lệ.'}`;
+        }
+      };
+    }
+
+    if ($('btn-adm-google-signin')) {
+      $('btn-adm-google-signin').onclick = async () => {
+        const fb = $('adm-firebase-feedback');
+        if (!CLOUD || !CLOUD.isReady()) {
+          fb.className = 'feedback-box error';
+          fb.textContent = '⚠️ Vui lòng dán và Lưu Firebase Config hợp lệ trước khi đăng nhập Google.';
+          fb.classList.remove('hidden');
+          return;
+        }
+        const res = await CLOUD.signInWithGoogle();
+        fb.classList.remove('hidden');
+        if (res.ok && res.user) {
+          fb.className = 'feedback-box success';
+          fb.textContent = `✅ Đã đăng nhập Google: ${res.user.displayName || ''} (${res.user.email || ''})`;
+        } else if (!res.ok) {
+          fb.className = 'feedback-box error';
+          fb.textContent = `❌ ${res.error}`;
+        }
+      };
+    }
+
+    if ($('btn-adm-load-cloud-report')) {
+      $('btn-adm-load-cloud-report').onclick = async () => {
+        const wrap = $('adm-cloud-report-wrap');
+        if (!CLOUD || !CLOUD.isReady()) {
+          wrap.innerHTML = '<div class="feedback-box error">⚠️ Chưa kết nối Firebase Config. Hãy dán Firebase Config ở trên để bật thống kê đa thiết bị.</div>';
+          return;
+        }
+        wrap.innerHTML = '<p class="helper-text">⏳ Đang tải số liệu từ tất cả thiết bị...</p>';
+        const rep = await CLOUD.fetchCrossDeviceReport();
+        if (!rep.ok) {
+          wrap.innerHTML = `<div class="feedback-box error">❌ ${escapeHtml(rep.error)}</div>`;
+          return;
+        }
+        const devSummary = Object.entries(rep.deviceCounts).map(([k, v]) => `${k}: <strong>${v}</strong>`).join(' • ') || 'Chưa có';
+        const osSummary = Object.entries(rep.osCounts).map(([k, v]) => `${k}: <strong>${v}</strong>`).join(' • ') || 'Chưa có';
+        wrap.innerHTML = `
+          <div class="kpi-grid">
+            <div class="kpi-card">
+              <div class="kpi-label">Tổng lượt truy cập (Cloud)</div>
+              <div class="kpi-val">${rep.totalVisits}</div>
+              <div class="kpi-sub">${devSummary}</div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-label">Tài khoản đã đăng nhập</div>
+              <div class="kpi-val">${rep.uniqueUsers}</div>
+              <div class="kpi-sub">${osSummary}</div>
+            </div>
+          </div>
+          <div class="admin-table-wrap">
+            <table class="ws-geno-table">
+              <thead>
+                <tr>
+                  <th>Họ tên / Tài khoản Google</th>
+                  <th>Email</th>
+                  <th>Cấp & XP</th>
+                  <th>Thiết bị gần nhất</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${rep.users.map(u => `
+                  <tr>
+                    <td><strong>${escapeHtml(u.displayName || '')}</strong></td>
+                    <td>${escapeHtml(u.email || '')}</td>
+                    <td>Lv.${u.level || 1} (${u.xp || 0} XP)</td>
+                    <td>${escapeHtml(u.lastDevice || '')}</td>
+                  </tr>
+                `).join('')}
+              </tbody>
+            </table>
+          </div>
+        `;
+      };
+    }
   }
 
   /* ================= ENTRY WELCOME MODAL ================= */
@@ -3469,11 +3619,44 @@
 
     const lastNamed = STUDENT.getLastNamedProfile();
     const allNamed = STUDENT.getAllProfiles().filter(p => !p.isGuest);
+    const admCfg = ANALYTICS.getAdminConfig();
+    const cloudReady = Boolean(CLOUD && CLOUD.isReady());
+    const cloudUser = cloudReady ? CLOUD.getCurrentUser() : null;
+    const mustLogin = Boolean(admCfg.requireAuth && cloudReady && !cloudUser);
     let chosenStartMode = state.appMode || 'practice';
 
     const renderEntryBody = () => {
+      const curCloudUser = cloudReady ? CLOUD.getCurrentUser() : null;
       body.innerHTML = `
-        ${lastNamed ? `
+        ${cloudReady ? `
+          <div class="section-box" style="background:#eff6ff;border-color:#93c5fd;margin-bottom:10px">
+            ${curCloudUser ? `
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+                <div>✅ Đã đăng nhập: <strong>${escapeHtml(curCloudUser.displayName || curCloudUser.email)}</strong></div>
+                <button type="button" id="btn-entry-signout" class="small-btn">Đăng xuất</button>
+              </div>
+            ` : `
+              <strong style="display:block;margin-bottom:6px">🔑 Đăng nhập / Đăng ký tài khoản (đồng bộ thống kê)</strong>
+              <button type="button" id="btn-entry-google" class="ctrl-btn export-primary" style="width:100%;justify-content:center;margin-bottom:8px">
+                🌐 Đăng nhập bằng Tài khoản Google
+              </button>
+              <div style="display:grid;gap:6px">
+                <input id="entry-auth-name" type="text" class="practice-input" placeholder="Họ tên / Nickname (khi đăng ký mới)..." />
+                <div class="practice-input-row">
+                  <input id="entry-auth-email" type="email" class="practice-input" placeholder="Email..." />
+                  <input id="entry-auth-pass" type="password" class="practice-input" placeholder="Mật khẩu (>=6 ký tự)..." />
+                </div>
+                <div style="display:flex;gap:8px;flex-wrap:wrap">
+                  <button type="button" id="btn-entry-email-login" class="small-btn primary-outline">Đăng nhập Email</button>
+                  <button type="button" id="btn-entry-email-reg" class="small-btn">Đăng ký tài khoản mới</button>
+                </div>
+              </div>
+              <div id="entry-cloud-err" class="feedback-box error hidden" style="margin-top:6px"></div>
+            `}
+          </div>
+        ` : ''}
+
+        ${lastNamed && !mustLogin ? `
           <div class="entry-returning-card">
             <div style="font-size:0.98rem;font-weight:800;color:#14532d">👋 Chào mừng <strong>${escapeHtml(lastNamed.displayName)}</strong> quay trở lại!</div>
             <div style="font-size:0.86rem;color:#166534;margin:4px 0 10px">
@@ -3529,17 +3712,10 @@
         </div>
 
         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;padding-top:8px;border-top:1px solid var(--border)">
-          <button type="button" id="btn-entry-guest" class="link-btn">Vào nhanh với tư cách Khách</button>
+          ${mustLogin ? '<span style="font-size:0.8rem;color:#b45309">⚠️ Giáo viên yêu cầu đăng nhập tài khoản Google / Email để bắt đầu.</span>' : '<button type="button" id="btn-entry-guest" class="link-btn">Vào nhanh với tư cách Khách</button>'}
           <button type="button" id="btn-entry-teacher" class="small-btn accent-outline">👩‍🏫 Tôi là Giáo viên</button>
         </div>
       `;
-
-      body.querySelectorAll('[data-entry-mode]').forEach(btn => {
-        btn.onclick = () => {
-          chosenStartMode = btn.dataset.entryMode;
-          body.querySelectorAll('[data-entry-mode]').forEach(b => b.classList.toggle('active', b === btn));
-        };
-      });
 
       const finishAsStudent = () => {
         const wantTour = $('chk-entry-tour') && $('chk-entry-tour').checked;
@@ -3551,6 +3727,64 @@
           setTimeout(() => openOnboardingTour(), 180);
         }
       };
+
+      if ($('btn-entry-google') && CLOUD) {
+        $('btn-entry-google').onclick = async () => {
+          const res = await CLOUD.signInWithGoogle();
+          if (res.ok && res.user) {
+            STUDENT.saveNickname(res.user.displayName || res.user.email.split('@')[0]);
+            finishAsStudent();
+          } else if (!res.ok) {
+            const err = $('entry-cloud-err');
+            err.textContent = `❌ ${res.error}`;
+            err.classList.remove('hidden');
+          }
+        };
+      }
+      if ($('btn-entry-email-reg') && CLOUD) {
+        $('btn-entry-email-reg').onclick = async () => {
+          const nm = $('entry-auth-name').value.trim();
+          const em = $('entry-auth-email').value.trim();
+          const pw = $('entry-auth-pass').value;
+          const res = await CLOUD.registerWithEmail(em, pw, nm);
+          if (res.ok && res.user) {
+            STUDENT.saveNickname(nm || em.split('@')[0]);
+            finishAsStudent();
+          } else {
+            const err = $('entry-cloud-err');
+            err.textContent = `❌ ${res.error}`;
+            err.classList.remove('hidden');
+          }
+        };
+      }
+      if ($('btn-entry-email-login') && CLOUD) {
+        $('btn-entry-email-login').onclick = async () => {
+          const em = $('entry-auth-email').value.trim();
+          const pw = $('entry-auth-pass').value;
+          const res = await CLOUD.signInWithEmail(em, pw);
+          if (res.ok && res.user) {
+            STUDENT.saveNickname(res.user.displayName || em.split('@')[0]);
+            finishAsStudent();
+          } else {
+            const err = $('entry-cloud-err');
+            err.textContent = `❌ ${res.error}`;
+            err.classList.remove('hidden');
+          }
+        };
+      }
+      if ($('btn-entry-signout') && CLOUD) {
+        $('btn-entry-signout').onclick = async () => {
+          await CLOUD.signOut();
+          renderEntryBody();
+        };
+      }
+
+      body.querySelectorAll('[data-entry-mode]').forEach(btn => {
+        btn.onclick = () => {
+          chosenStartMode = btn.dataset.entryMode;
+          body.querySelectorAll('[data-entry-mode]').forEach(b => b.classList.toggle('active', b === btn));
+        };
+      });
 
       if ($('btn-entry-continue') && lastNamed) {
         $('btn-entry-continue').onclick = () => {
@@ -3586,9 +3820,11 @@
         }
       });
 
-      $('btn-entry-guest').onclick = () => {
-        finishAsStudent();
-      };
+      if ($('btn-entry-guest')) {
+        $('btn-entry-guest').onclick = () => {
+          finishAsStudent();
+        };
+      }
 
       $('btn-entry-teacher').onclick = () => {
         const enterTeacher = () => {

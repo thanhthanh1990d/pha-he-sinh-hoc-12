@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Phả Hệ Sinh Học 12 — Kết nối tri thức với cuộc sống</title>
-  <link rel="stylesheet" href="css/styles.css?v=20261210d" />
+  <link rel="stylesheet" href="css/styles.css?v=20261211a" />
 </head>
 <body class="role-student">
   <header class="topbar">
@@ -181,11 +181,23 @@
 
     <!-- Right / Interactive Analysis Panel -->
     <aside class="card interaction-panel" aria-label="Bảng phân tích và thực hành">
-      <div class="subtabs" role="tablist">
-        <button class="subtab active" data-tab="predict" role="tab" aria-selected="true"><span id="subtab-predict-label">1. Dự đoán</span></button>
-        <button class="subtab" data-tab="punnett" role="tab" aria-selected="false">2. Lai & Xác suất</button>
-        <button class="subtab" data-tab="quiz" role="tab" aria-selected="false">3. Trắc nghiệm</button>
-        <button class="subtab" data-tab="info" role="tab" aria-selected="false">4. Hồ sơ bệnh</button>
+      <div id="mobile-sticky-header" class="mobile-sticky-header">
+        <div class="subtabs" role="tablist">
+          <button class="subtab active" data-tab="predict" role="tab" aria-selected="true"><span id="subtab-predict-label">1. Dự đoán</span></button>
+          <button class="subtab" data-tab="punnett" role="tab" aria-selected="false">2. Lai & Xác suất</button>
+          <button class="subtab" data-tab="quiz" role="tab" aria-selected="false">3. Trắc nghiệm</button>
+          <button class="subtab" data-tab="info" role="tab" aria-selected="false">4. Hồ sơ bệnh</button>
+        </div>
+        <!-- Mobile Sticky Pedigree Reference Dock (shown automatically on Tab 2 & Tab 3 on mobile) -->
+        <div id="mobile-ref-svg-dock" class="mobile-ref-svg-dock hidden">
+          <div class="mobile-ref-dock-head">
+            <span id="mobile-ref-dock-title">🧬 Sơ đồ phả hệ tham chiếu</span>
+            <button type="button" id="btn-toggle-ref-dock" class="small-btn mobile-ref-toggle-btn">Thu gọn ▲</button>
+          </div>
+          <div id="mobile-ref-svg-wrap" class="mobile-ref-svg-wrap">
+            <svg id="mobile-ref-svg" viewBox="0 0 760 440" role="img" aria-label="Sơ đồ phả hệ tham chiếu"></svg>
+          </div>
+        </div>
       </div>
 
       <!-- TAB 1: Integrated Predict + Live SVG Builder -->
@@ -539,9 +551,46 @@
         <!-- Tab 3: Online Analytics / Cloud Sync -->
         <div id="admin-tab-cloud" class="admin-panel">
           <div class="section-box">
-            <h3>🌐 Kết nối thu thập số liệu nhiều thiết bị khi xuất bản</h3>
+            <h3>☁️ Thống kê đa thiết bị & Đăng nhập Tài khoản Google (Firebase Miễn phí)</h3>
             <p class="helper-text">
-              Trên web tĩnh, thống kê mặc định lưu trên từng thiết bị. Khi thầy/cô xuất bản web lên mạng (GitHub Pages / Netlify) và muốn <strong>gom số liệu truy cập & kết quả làm bài từ điện thoại học sinh về một nơi</strong>, hãy điền một trong hai kênh miễn phí dưới đây:
+              Để thống kê chính xác lượt truy cập theo thiết bị (Android, iOS, Máy tính), danh sách học sinh đã đăng ký và kết quả luyện tập tập trung mọi nơi, hãy dán <strong>Firebase Config</strong> từ tài khoản Google của thầy/cô vào bên dưới:
+            </p>
+            <div class="admin-form-grid">
+              <label class="export-field">
+                <span>Email Google Giáo viên (hiển thị & xác nhận quyền):</span>
+                <input type="email" id="adm-teacher-email" placeholder="VD: giaovien@gmail.com" />
+              </label>
+              <label class="toggle-chip" style="align-self:end;margin-bottom:6px">
+                <input type="checkbox" id="adm-require-auth" />
+                <span>🔐 Bắt buộc đăng nhập Google / Tài khoản khi mở app</span>
+              </label>
+            </div>
+            <label class="export-field" style="margin-top:8px">
+              <span>Firebase Web App Config (JSON hoặc đoạn code <code>firebaseConfig</code>):</span>
+              <textarea id="adm-firebase-config" rows="4" class="practice-input" style="font-family:monospace;font-size:0.82rem;resize:vertical" placeholder='{"apiKey":"...","authDomain":"...firebaseapp.com","projectId":"...","appId":"..."}'></textarea>
+            </label>
+            <div style="margin-top:10px;display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+              <button type="button" id="btn-adm-save-firebase" class="ctrl-btn export-primary">💾 Kết nối Firebase Cloud</button>
+              <button type="button" id="btn-adm-google-signin" class="small-btn primary-outline">🔑 Đăng nhập Google ngay</button>
+              <button type="button" id="btn-adm-load-cloud-report" class="small-btn">📊 Tải báo cáo đa thiết bị</button>
+            </div>
+            <div id="adm-firebase-feedback" class="feedback-box hidden" style="margin-top:8px"></div>
+            <div id="adm-cloud-report-wrap" style="margin-top:12px"></div>
+          </div>
+
+          <div class="section-box">
+            <h4>🧭 Hướng dẫn bật miễn phí trong 3 phút bằng Tài khoản Google</h4>
+            <ol style="margin:6px 0 0;padding-left:20px;font-size:0.84rem;color:#334155;line-height:1.5">
+              <li>Đăng nhập <strong>https://console.firebase.google.com/</strong> bằng Gmail của thầy/cô → Bấm <strong>Create a project</strong> (gói Spark miễn phí).</li>
+              <li>Vào <strong>Authentication → Sign-in method</strong> → bật <strong>Google</strong> và <strong>Email/Password</strong>; ở mục <strong>Settings → Authorized domains</strong>, thêm tên miền <code>thanhthanh1990d.github.io</code>.</li>
+              <li>Vào <strong>Firestore Database → Create database</strong> (chế độ Production/Test), sau đó vào <strong>Project settings → Your apps → Web (&lt;/&gt;)</strong> sao chép đoạn <code>firebaseConfig</code> dán vào ô trên (hoặc gửi cho tôi gắn thẳng vào mã nguồn GitHub để mọi điện thoại tự kết nối).</li>
+            </ol>
+          </div>
+
+          <div class="section-box">
+            <h3>🌐 Kênh bổ sung: Google Analytics 4 / Google Sheets Webhook</h3>
+            <p class="helper-text">
+              Dùng thêm khi muốn đo lượt xem trên Google Analytics hoặc đẩy log sự kiện sang Google Sheets:
             </p>
             <div class="admin-form-grid">
               <label class="export-field">
@@ -617,12 +666,13 @@
   <!-- Hidden Print Area for window.print() -->
   <div id="print-area" class="print-area"></div>
 
-  <script src="js/pedigrees.js?v=20261210d"></script>
-  <script src="js/genetics.js?v=20261210d"></script>
-  <script src="js/variants.js?v=20261210d"></script>
-  <script src="js/student.js?v=20261210d"></script>
-  <script src="js/challenge.js?v=20261210d"></script>
-  <script src="js/analytics.js?v=20261210d"></script>
-  <script src="js/app.js?v=20261210d"></script>
+  <script src="js/pedigrees.js?v=20261211a"></script>
+  <script src="js/genetics.js?v=20261211a"></script>
+  <script src="js/variants.js?v=20261211a"></script>
+  <script src="js/student.js?v=20261211a"></script>
+  <script src="js/challenge.js?v=20261211a"></script>
+  <script src="js/cloud.js?v=20261211a"></script>
+  <script src="js/analytics.js?v=20261211a"></script>
+  <script src="js/app.js?v=20261211a"></script>
 </body>
 </html>
