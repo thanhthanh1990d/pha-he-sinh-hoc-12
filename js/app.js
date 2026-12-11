@@ -3387,6 +3387,7 @@
       fb.classList.remove('hidden');
       renderStudentPill();
       renderStudentModal();
+      if (CLOUD && CLOUD.isReady()) CLOUD.syncUserSnapshot();
     };
 
     $('btn-stu-save-name').addEventListener('click', () => handleSave(false));
@@ -3572,6 +3573,9 @@
         const devSummary = Object.entries(rep.deviceCounts).map(([k, v]) => `${k}: <strong>${v}</strong>`).join(' • ') || 'Chưa có';
         const osSummary = Object.entries(rep.osCounts).map(([k, v]) => `${k}: <strong>${v}</strong>`).join(' • ') || 'Chưa có';
         wrap.innerHTML = `
+          <div style="display:flex;justify-content:flex-end;margin-bottom:8px">
+            <button type="button" id="btn-adm-export-cloud-csv" class="small-btn primary-outline">📥 Xuất Excel Báo cáo Đa thiết bị (.csv)</button>
+          </div>
           <div class="kpi-grid">
             <div class="kpi-card">
               <div class="kpi-label">Tổng lượt truy cập (Cloud)</div>
@@ -3579,7 +3583,7 @@
               <div class="kpi-sub">${devSummary}</div>
             </div>
             <div class="kpi-card">
-              <div class="kpi-label">Tài khoản đã đăng nhập</div>
+              <div class="kpi-label">Thiết bị / Tài khoản ghi nhận</div>
               <div class="kpi-val">${rep.uniqueUsers}</div>
               <div class="kpi-sub">${osSummary}</div>
             </div>
@@ -3588,8 +3592,8 @@
             <table class="ws-geno-table">
               <thead>
                 <tr>
-                  <th>Họ tên / Tài khoản Google</th>
-                  <th>Email</th>
+                  <th>Họ tên / Nickname</th>
+                  <th>Email Google</th>
                   <th>Cấp & XP</th>
                   <th>Thiết bị gần nhất</th>
                 </tr>
@@ -3598,7 +3602,7 @@
                 ${rep.users.map(u => `
                   <tr>
                     <td><strong>${escapeHtml(u.displayName || '')}</strong></td>
-                    <td>${escapeHtml(u.email || '')}</td>
+                    <td>${escapeHtml(u.email || 'Ẩn danh / Không đăng nhập')}</td>
                     <td>Lv.${u.level || 1} (${u.xp || 0} XP)</td>
                     <td>${escapeHtml(u.lastDevice || '')}</td>
                   </tr>
@@ -3607,6 +3611,9 @@
             </table>
           </div>
         `;
+        if ($('btn-adm-export-cloud-csv')) {
+          $('btn-adm-export-cloud-csv').onclick = () => CLOUD.exportCloudReportCsv(rep);
+        }
       };
     }
   }
@@ -3628,7 +3635,7 @@
     const renderEntryBody = () => {
       const curCloudUser = cloudReady ? CLOUD.getCurrentUser() : null;
       body.innerHTML = `
-        ${cloudReady ? `
+        ${cloudReady && (admCfg.requireAuth || curCloudUser) ? `
           <div class="section-box" style="background:#eff6ff;border-color:#93c5fd;margin-bottom:10px">
             ${curCloudUser ? `
               <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">

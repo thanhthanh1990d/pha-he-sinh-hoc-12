@@ -12,11 +12,11 @@ window.APP_ANALYTICS = (function () {
     teacherName: '',
     schoolName: 'Bộ sách Kết nối tri thức với cuộc sống • Sinh học 12',
     footerNote: 'Tài liệu hỗ trợ giảng dạy & tự luyện tập Di truyền học người',
-    ga4Id: '',
+    ga4Id: 'G-382LG1MS0T',
     webhookUrl: '',
     firebaseConfigJson: '',
     requireAuth: false,
-    teacherEmail: ''
+    teacherEmail: 'lythanhthanh1990d@gmail.com'
   };
 
   function createEmptyStats() {

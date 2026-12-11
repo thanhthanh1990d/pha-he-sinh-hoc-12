@@ -3032,27 +3032,27 @@ body.mode-challenge #practice-workspace {
         <!-- Tab 3: Online Analytics / Cloud Sync -->
         <div id="admin-tab-cloud" class="admin-panel">
           <div class="section-box">
-            <h3>☁️ Thống kê đa thiết bị & Đăng nhập Tài khoản Google (Firebase Miễn phí)</h3>
+            <h3>☁️ Thống kê đa thiết bị & Đăng nhập Tài khoản Google (Firebase: sinhhoc12ab)</h3>
             <p class="helper-text">
-              Để thống kê chính xác lượt truy cập theo thiết bị (Android, iOS, Máy tính), danh sách học sinh đã đăng ký và kết quả luyện tập tập trung mọi nơi, hãy dán <strong>Firebase Config</strong> từ tài khoản Google của thầy/cô vào bên dưới:
+              Hệ thống đã tích hợp sẵn dự án Firebase <strong>sinhhoc12ab</strong> và GA4 <strong>G-382LG1MS0T</strong> để tự động thu thập số liệu truy cập từ mọi điện thoại (Android/iOS) và máy tính — học sinh <strong>không bắt buộc phải đăng nhập</strong>. Thầy/cô đăng nhập Google bên dưới để tải báo cáo & xuất Excel:
             </p>
             <div class="admin-form-grid">
               <label class="export-field">
-                <span>Email Google Giáo viên (hiển thị & xác nhận quyền):</span>
-                <input type="email" id="adm-teacher-email" placeholder="VD: giaovien@gmail.com" />
+                <span>Email Google Giáo viên (được phép đọc báo cáo):</span>
+                <input type="email" id="adm-teacher-email" placeholder="VD: lythanhthanh1990d@gmail.com" />
               </label>
               <label class="toggle-chip" style="align-self:end;margin-bottom:6px">
                 <input type="checkbox" id="adm-require-auth" />
-                <span>🔐 Bắt buộc đăng nhập Google / Tài khoản khi mở app</span>
+                <span>🔐 Bắt buộc học sinh đăng nhập Google / Tài khoản khi mở app</span>
               </label>
             </div>
             <label class="export-field" style="margin-top:8px">
-              <span>Firebase Web App Config (JSON hoặc đoạn code <code>firebaseConfig</code>):</span>
-              <textarea id="adm-firebase-config" rows="4" class="practice-input" style="font-family:monospace;font-size:0.82rem;resize:vertical" placeholder='{"apiKey":"...","authDomain":"...firebaseapp.com","projectId":"...","appId":"..."}'></textarea>
+              <span>Firebase Web App Config (tùy chọn ghi đè cấu hình mặc định):</span>
+              <textarea id="adm-firebase-config" rows="3" class="practice-input" style="font-family:monospace;font-size:0.82rem;resize:vertical" placeholder='Đang dùng cấu hình mặc định của dự án sinhhoc12ab...'></textarea>
             </label>
             <div style="margin-top:10px;display:flex;gap:8px;align-items:center;flex-wrap:wrap">
-              <button type="button" id="btn-adm-save-firebase" class="ctrl-btn export-primary">💾 Kết nối Firebase Cloud</button>
-              <button type="button" id="btn-adm-google-signin" class="small-btn primary-outline">🔑 Đăng nhập Google ngay</button>
+              <button type="button" id="btn-adm-save-firebase" class="ctrl-btn export-primary">💾 Lưu cài đặt Cloud</button>
+              <button type="button" id="btn-adm-google-signin" class="small-btn primary-outline">🔑 Đăng nhập Google Giáo viên</button>
               <button type="button" id="btn-adm-load-cloud-report" class="small-btn">📊 Tải báo cáo đa thiết bị</button>
             </div>
             <div id="adm-firebase-feedback" class="feedback-box hidden" style="margin-top:8px"></div>
@@ -3060,12 +3060,20 @@ body.mode-challenge #practice-workspace {
           </div>
 
           <div class="section-box">
-            <h4>🧭 Hướng dẫn bật miễn phí trong 3 phút bằng Tài khoản Google</h4>
-            <ol style="margin:6px 0 0;padding-left:20px;font-size:0.84rem;color:#334155;line-height:1.5">
-              <li>Đăng nhập <strong>https://console.firebase.google.com/</strong> bằng Gmail của thầy/cô → Bấm <strong>Create a project</strong> (gói Spark miễn phí).</li>
-              <li>Vào <strong>Authentication → Sign-in method</strong> → bật <strong>Google</strong> và <strong>Email/Password</strong>; ở mục <strong>Settings → Authorized domains</strong>, thêm tên miền <code>thanhthanh1990d.github.io</code>.</li>
-              <li>Vào <strong>Firestore Database → Create database</strong> (chế độ Production/Test), sau đó vào <strong>Project settings → Your apps → Web (&lt;/&gt;)</strong> sao chép đoạn <code>firebaseConfig</code> dán vào ô trên (hoặc gửi cho tôi gắn thẳng vào mã nguồn GitHub để mọi điện thoại tự kết nối).</li>
-            </ol>
+            <h4>🛡️ Quy tắc Firestore đề xuất (cho phép học sinh gửi thống kê không cần đăng nhập, chỉ Giáo viên đọc báo cáo)</h4>
+            <pre class="code-snippet">rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /users/{docId} {
+      allow create, update: if request.resource.data.keys().hasAll(['clientId', 'lastDevice', 'lastSeenMs']);
+      allow read: if request.auth != null &amp;&amp; request.auth.token.email == 'lythanhthanh1990d@gmail.com';
+    }
+    match /visits/{visitId} {
+      allow create: if request.resource.data.keys().hasAll(['clientId', 'deviceLabel', 'tsMs']);
+      allow read: if request.auth != null &amp;&amp; request.auth.token.email == 'lythanhthanh1990d@gmail.com';
+    }
+  }
+}</pre>
           </div>
 
           <div class="section-box">
@@ -6262,9 +6270,30 @@ window.APP_CHALLENGE = (function () {
  * Tự động tải SDK chính thức của Google chỉ khi cấu hình firebaseConfig hợp lệ.
  */
 window.APP_CLOUD = (function () {
-  // Nếu giáo viên muốn cấu hình sẵn cho toàn bộ học sinh trên mọi thiết bị qua GitHub Pages,
-  // điền object firebaseConfig vào đây hoặc lưu trong Quản trị -> Thống kê trực tuyến.
-  const BUILTIN_FIREBASE_CONFIG = null;
+  const BUILTIN_FIREBASE_CONFIG = {
+    apiKey: "AIzaSyCMcutXJjjS0MbU2f5B0UuUHcyNeSblQIE",
+    authDomain: "sinhhoc12ab.firebaseapp.com",
+    projectId: "sinhhoc12ab",
+    storageBucket: "sinhhoc12ab.firebasestorage.app",
+    messagingSenderId: "621887603397",
+    appId: "1:621887603397:web:bffae432274982520366ac",
+    measurementId: "G-382LG1MS0T"
+  };
+
+  const CLIENT_ID_KEY = 'sh12_device_client_id_v1';
+
+  function getOrCreateClientId() {
+    try {
+      let id = localStorage.getItem(CLIENT_ID_KEY);
+      if (!id) {
+        id = 'dev_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 8);
+        localStorage.setItem(CLIENT_ID_KEY, id);
+      }
+      return id;
+    } catch (e) {
+      return 'dev_' + Math.random().toString(36).slice(2, 10);
+    }
+  }
 
   let fbApp = null;
   let fbAuth = null;
@@ -6376,9 +6405,7 @@ window.APP_CLOUD = (function () {
         let resolved = false;
         fbAuth.onAuthStateChanged(user => {
           notifyAuthChange(user);
-          if (user) {
-            logVisitAndProfile(user);
-          }
+          logVisitAndProfile(user);
           if (!resolved) {
             resolved = true;
             resolve();
@@ -6450,8 +6477,10 @@ window.APP_CLOUD = (function () {
   }
 
   async function logVisitAndProfile(user) {
-    if (!fbDb || !user) return;
-    const sessionTag = `${user.uid}_${new Date().toISOString().slice(0, 13)}`;
+    if (!fbDb) return;
+    const clientId = getOrCreateClientId();
+    const actorId = (user && user.uid) ? user.uid : clientId;
+    const sessionTag = `${actorId}_${new Date().toISOString().slice(0, 13)}`;
     if (lastLoggedSessionKey === sessionTag) return;
     lastLoggedSessionKey = sessionTag;
 
@@ -6459,9 +6488,11 @@ window.APP_CLOUD = (function () {
     const stu = window.APP_STUDENT ? window.APP_STUDENT.getActiveProfile() : null;
     try {
       await fbDb.collection('visits').add({
-        uid: user.uid,
-        email: user.email || '',
-        displayName: user.displayName || (stu && stu.nickname) || 'Người dùng',
+        clientId,
+        uid: actorId,
+        isAuthenticated: Boolean(user),
+        email: (user && user.email) || '',
+        displayName: (user && user.displayName) || (stu && stu.nickname) || 'Khách',
         os: dev.os,
         formFactor: dev.formFactor,
         deviceLabel: dev.deviceLabel,
@@ -6475,16 +6506,21 @@ window.APP_CLOUD = (function () {
   }
 
   async function syncUserSnapshot(userOverride) {
-    const user = userOverride || currentUser;
-    if (!fbDb || !user) return;
+    const user = userOverride !== undefined ? userOverride : currentUser;
+    if (!fbDb) return;
+    const clientId = getOrCreateClientId();
+    const docId = (user && user.uid) ? user.uid : clientId;
     const dev = detectDeviceMeta();
     const stu = window.APP_STUDENT ? window.APP_STUDENT.getActiveProfile() : null;
     const st = window.APP_ANALYTICS ? window.APP_ANALYTICS.getStats() : null;
     try {
-      await fbDb.collection('users').doc(user.uid).set({
-        uid: user.uid,
-        email: user.email || '',
-        displayName: user.displayName || (stu && stu.nickname) || user.email || 'Học sinh',
+      await fbDb.collection('users').doc(docId).set({
+        docId,
+        clientId,
+        uid: (user && user.uid) || '',
+        isAuthenticated: Boolean(user),
+        email: (user && user.email) || '',
+        displayName: (user && user.displayName) || (stu && stu.nickname) || (user && user.email) || 'Khách (Thiết bị)',
         xp: stu ? (stu.xp || 0) : 0,
         level: stu ? stu.rank.level : 1,
         rankTitle: stu ? stu.rank.title : 'Tập sự Di truyền',
@@ -6532,8 +6568,47 @@ window.APP_CLOUD = (function () {
         recentVisits: visits.slice(0, 25)
       };
     } catch (e) {
-      return { ok: false, error: e.message || 'Không có quyền đọc báo cáo hoặc chưa tạo Firestore Rules.' };
+      return {
+        ok: false,
+        error: `${e.message || 'Không có quyền đọc báo cáo.'} Hãy kiểm tra đã tạo Firestore Database và Publish Rules cấp quyền đọc cho ${currentUser.email || 'Gmail giáo viên'} chưa.`
+      };
     }
+  }
+
+  function exportCloudReportCsv(rep) {
+    if (!rep || !rep.ok) return;
+    const lines = [
+      ['Báo cáo Thống kê Đa Thiết Bị — Phả Hệ Sinh Học 12'],
+      ['Thời điểm xuất', new Date().toLocaleString('vi-VN')],
+      ['Tổng lượt truy cập (Cloud)', rep.totalVisits, 'Số thiết bị / người dùng ghi nhận', rep.uniqueUsers],
+      ['Phân bố thiết bị', Object.entries(rep.deviceCounts || {}).map(([k, v]) => `${k}: ${v}`).join(' | ')],
+      ['Hệ điều hành', Object.entries(rep.osCounts || {}).map(([k, v]) => `${k}: ${v}`).join(' | ')],
+      [],
+      ['Họ tên / Nickname', 'Email Google', 'Cấp độ', 'Danh hiệu', 'Điểm XP', 'Sơ đồ 100%', 'Lượt đúng/Tổng', 'Thiết bị gần nhất', 'Hoạt động gần nhất']
+    ];
+    (rep.users || []).forEach(u => {
+      lines.push([
+        u.displayName || '',
+        u.email || '',
+        `Lv.${u.level || 1}`,
+        u.rankTitle || '',
+        u.xp || 0,
+        u.completedVariants || 0,
+        `${u.correctActions || 0}/${u.totalActions || 0}`,
+        u.lastDevice || '',
+        u.lastSeenIso || ''
+      ]);
+    });
+    const csvText = '\uFEFF' + lines.map(row => row.map(cell => `"${String(cell ?? '').replace(/"/g, '""')}"`).join(',')).join('\r\n');
+    const blob = new Blob([csvText], { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `bao-cao-da-thiet-bi-pha-he-${new Date().toISOString().slice(0, 10)}.csv`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
   return {
@@ -6548,7 +6623,8 @@ window.APP_CLOUD = (function () {
     signInWithEmail,
     signOut,
     syncUserSnapshot,
-    fetchCrossDeviceReport
+    fetchCrossDeviceReport,
+    exportCloudReportCsv
   };
 })();
 
@@ -6568,11 +6644,11 @@ window.APP_ANALYTICS = (function () {
     teacherName: '',
     schoolName: 'Bộ sách Kết nối tri thức với cuộc sống • Sinh học 12',
     footerNote: 'Tài liệu hỗ trợ giảng dạy & tự luyện tập Di truyền học người',
-    ga4Id: '',
+    ga4Id: 'G-382LG1MS0T',
     webhookUrl: '',
     firebaseConfigJson: '',
     requireAuth: false,
-    teacherEmail: ''
+    teacherEmail: 'lythanhthanh1990d@gmail.com'
   };
 
   function createEmptyStats() {
@@ -10323,6 +10399,7 @@ window.APP_ANALYTICS = (function () {
       fb.classList.remove('hidden');
       renderStudentPill();
       renderStudentModal();
+      if (CLOUD && CLOUD.isReady()) CLOUD.syncUserSnapshot();
     };
 
     $('btn-stu-save-name').addEventListener('click', () => handleSave(false));
@@ -10508,6 +10585,9 @@ window.APP_ANALYTICS = (function () {
         const devSummary = Object.entries(rep.deviceCounts).map(([k, v]) => `${k}: <strong>${v}</strong>`).join(' • ') || 'Chưa có';
         const osSummary = Object.entries(rep.osCounts).map(([k, v]) => `${k}: <strong>${v}</strong>`).join(' • ') || 'Chưa có';
         wrap.innerHTML = `
+          <div style="display:flex;justify-content:flex-end;margin-bottom:8px">
+            <button type="button" id="btn-adm-export-cloud-csv" class="small-btn primary-outline">📥 Xuất Excel Báo cáo Đa thiết bị (.csv)</button>
+          </div>
           <div class="kpi-grid">
             <div class="kpi-card">
               <div class="kpi-label">Tổng lượt truy cập (Cloud)</div>
@@ -10515,7 +10595,7 @@ window.APP_ANALYTICS = (function () {
               <div class="kpi-sub">${devSummary}</div>
             </div>
             <div class="kpi-card">
-              <div class="kpi-label">Tài khoản đã đăng nhập</div>
+              <div class="kpi-label">Thiết bị / Tài khoản ghi nhận</div>
               <div class="kpi-val">${rep.uniqueUsers}</div>
               <div class="kpi-sub">${osSummary}</div>
             </div>
@@ -10524,8 +10604,8 @@ window.APP_ANALYTICS = (function () {
             <table class="ws-geno-table">
               <thead>
                 <tr>
-                  <th>Họ tên / Tài khoản Google</th>
-                  <th>Email</th>
+                  <th>Họ tên / Nickname</th>
+                  <th>Email Google</th>
                   <th>Cấp & XP</th>
                   <th>Thiết bị gần nhất</th>
                 </tr>
@@ -10534,7 +10614,7 @@ window.APP_ANALYTICS = (function () {
                 ${rep.users.map(u => `
                   <tr>
                     <td><strong>${escapeHtml(u.displayName || '')}</strong></td>
-                    <td>${escapeHtml(u.email || '')}</td>
+                    <td>${escapeHtml(u.email || 'Ẩn danh / Không đăng nhập')}</td>
                     <td>Lv.${u.level || 1} (${u.xp || 0} XP)</td>
                     <td>${escapeHtml(u.lastDevice || '')}</td>
                   </tr>
@@ -10543,6 +10623,9 @@ window.APP_ANALYTICS = (function () {
             </table>
           </div>
         `;
+        if ($('btn-adm-export-cloud-csv')) {
+          $('btn-adm-export-cloud-csv').onclick = () => CLOUD.exportCloudReportCsv(rep);
+        }
       };
     }
   }
@@ -10564,7 +10647,7 @@ window.APP_ANALYTICS = (function () {
     const renderEntryBody = () => {
       const curCloudUser = cloudReady ? CLOUD.getCurrentUser() : null;
       body.innerHTML = `
-        ${cloudReady ? `
+        ${cloudReady && (admCfg.requireAuth || curCloudUser) ? `
           <div class="section-box" style="background:#eff6ff;border-color:#93c5fd;margin-bottom:10px">
             ${curCloudUser ? `
               <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">

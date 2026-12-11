@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Phả Hệ Sinh Học 12 — Kết nối tri thức với cuộc sống</title>
-  <link rel="stylesheet" href="css/styles.css?v=20261211a" />
+  <link rel="stylesheet" href="css/styles.css?v=20261211b" />
 </head>
 <body class="role-student">
   <header class="topbar">
@@ -551,27 +551,27 @@
         <!-- Tab 3: Online Analytics / Cloud Sync -->
         <div id="admin-tab-cloud" class="admin-panel">
           <div class="section-box">
-            <h3>☁️ Thống kê đa thiết bị & Đăng nhập Tài khoản Google (Firebase Miễn phí)</h3>
+            <h3>☁️ Thống kê đa thiết bị & Đăng nhập Tài khoản Google (Firebase: sinhhoc12ab)</h3>
             <p class="helper-text">
-              Để thống kê chính xác lượt truy cập theo thiết bị (Android, iOS, Máy tính), danh sách học sinh đã đăng ký và kết quả luyện tập tập trung mọi nơi, hãy dán <strong>Firebase Config</strong> từ tài khoản Google của thầy/cô vào bên dưới:
+              Hệ thống đã tích hợp sẵn dự án Firebase <strong>sinhhoc12ab</strong> và GA4 <strong>G-382LG1MS0T</strong> để tự động thu thập số liệu truy cập từ mọi điện thoại (Android/iOS) và máy tính — học sinh <strong>không bắt buộc phải đăng nhập</strong>. Thầy/cô đăng nhập Google bên dưới để tải báo cáo & xuất Excel:
             </p>
             <div class="admin-form-grid">
               <label class="export-field">
-                <span>Email Google Giáo viên (hiển thị & xác nhận quyền):</span>
-                <input type="email" id="adm-teacher-email" placeholder="VD: giaovien@gmail.com" />
+                <span>Email Google Giáo viên (được phép đọc báo cáo):</span>
+                <input type="email" id="adm-teacher-email" placeholder="VD: lythanhthanh1990d@gmail.com" />
               </label>
               <label class="toggle-chip" style="align-self:end;margin-bottom:6px">
                 <input type="checkbox" id="adm-require-auth" />
-                <span>🔐 Bắt buộc đăng nhập Google / Tài khoản khi mở app</span>
+                <span>🔐 Bắt buộc học sinh đăng nhập Google / Tài khoản khi mở app</span>
               </label>
             </div>
             <label class="export-field" style="margin-top:8px">
-              <span>Firebase Web App Config (JSON hoặc đoạn code <code>firebaseConfig</code>):</span>
-              <textarea id="adm-firebase-config" rows="4" class="practice-input" style="font-family:monospace;font-size:0.82rem;resize:vertical" placeholder='{"apiKey":"...","authDomain":"...firebaseapp.com","projectId":"...","appId":"..."}'></textarea>
+              <span>Firebase Web App Config (tùy chọn ghi đè cấu hình mặc định):</span>
+              <textarea id="adm-firebase-config" rows="3" class="practice-input" style="font-family:monospace;font-size:0.82rem;resize:vertical" placeholder='Đang dùng cấu hình mặc định của dự án sinhhoc12ab...'></textarea>
             </label>
             <div style="margin-top:10px;display:flex;gap:8px;align-items:center;flex-wrap:wrap">
-              <button type="button" id="btn-adm-save-firebase" class="ctrl-btn export-primary">💾 Kết nối Firebase Cloud</button>
-              <button type="button" id="btn-adm-google-signin" class="small-btn primary-outline">🔑 Đăng nhập Google ngay</button>
+              <button type="button" id="btn-adm-save-firebase" class="ctrl-btn export-primary">💾 Lưu cài đặt Cloud</button>
+              <button type="button" id="btn-adm-google-signin" class="small-btn primary-outline">🔑 Đăng nhập Google Giáo viên</button>
               <button type="button" id="btn-adm-load-cloud-report" class="small-btn">📊 Tải báo cáo đa thiết bị</button>
             </div>
             <div id="adm-firebase-feedback" class="feedback-box hidden" style="margin-top:8px"></div>
@@ -579,12 +579,20 @@
           </div>
 
           <div class="section-box">
-            <h4>🧭 Hướng dẫn bật miễn phí trong 3 phút bằng Tài khoản Google</h4>
-            <ol style="margin:6px 0 0;padding-left:20px;font-size:0.84rem;color:#334155;line-height:1.5">
-              <li>Đăng nhập <strong>https://console.firebase.google.com/</strong> bằng Gmail của thầy/cô → Bấm <strong>Create a project</strong> (gói Spark miễn phí).</li>
-              <li>Vào <strong>Authentication → Sign-in method</strong> → bật <strong>Google</strong> và <strong>Email/Password</strong>; ở mục <strong>Settings → Authorized domains</strong>, thêm tên miền <code>thanhthanh1990d.github.io</code>.</li>
-              <li>Vào <strong>Firestore Database → Create database</strong> (chế độ Production/Test), sau đó vào <strong>Project settings → Your apps → Web (&lt;/&gt;)</strong> sao chép đoạn <code>firebaseConfig</code> dán vào ô trên (hoặc gửi cho tôi gắn thẳng vào mã nguồn GitHub để mọi điện thoại tự kết nối).</li>
-            </ol>
+            <h4>🛡️ Quy tắc Firestore đề xuất (cho phép học sinh gửi thống kê không cần đăng nhập, chỉ Giáo viên đọc báo cáo)</h4>
+            <pre class="code-snippet">rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /users/{docId} {
+      allow create, update: if request.resource.data.keys().hasAll(['clientId', 'lastDevice', 'lastSeenMs']);
+      allow read: if request.auth != null &amp;&amp; request.auth.token.email == 'lythanhthanh1990d@gmail.com';
+    }
+    match /visits/{visitId} {
+      allow create: if request.resource.data.keys().hasAll(['clientId', 'deviceLabel', 'tsMs']);
+      allow read: if request.auth != null &amp;&amp; request.auth.token.email == 'lythanhthanh1990d@gmail.com';
+    }
+  }
+}</pre>
           </div>
 
           <div class="section-box">
@@ -666,13 +674,13 @@
   <!-- Hidden Print Area for window.print() -->
   <div id="print-area" class="print-area"></div>
 
-  <script src="js/pedigrees.js?v=20261211a"></script>
-  <script src="js/genetics.js?v=20261211a"></script>
-  <script src="js/variants.js?v=20261211a"></script>
-  <script src="js/student.js?v=20261211a"></script>
-  <script src="js/challenge.js?v=20261211a"></script>
-  <script src="js/cloud.js?v=20261211a"></script>
-  <script src="js/analytics.js?v=20261211a"></script>
-  <script src="js/app.js?v=20261211a"></script>
+  <script src="js/pedigrees.js?v=20261211b"></script>
+  <script src="js/genetics.js?v=20261211b"></script>
+  <script src="js/variants.js?v=20261211b"></script>
+  <script src="js/student.js?v=20261211b"></script>
+  <script src="js/challenge.js?v=20261211b"></script>
+  <script src="js/cloud.js?v=20261211b"></script>
+  <script src="js/analytics.js?v=20261211b"></script>
+  <script src="js/app.js?v=20261211b"></script>
 </body>
 </html>

@@ -3,9 +3,30 @@
  * Tự động tải SDK chính thức của Google chỉ khi cấu hình firebaseConfig hợp lệ.
  */
 window.APP_CLOUD = (function () {
-  // Nếu giáo viên muốn cấu hình sẵn cho toàn bộ học sinh trên mọi thiết bị qua GitHub Pages,
-  // điền object firebaseConfig vào đây hoặc lưu trong Quản trị -> Thống kê trực tuyến.
-  const BUILTIN_FIREBASE_CONFIG = null;
+  const BUILTIN_FIREBASE_CONFIG = {
+    apiKey: "AIzaSyCMcutXJjjS0MbU2f5B0UuUHcyNeSblQIE",
+    authDomain: "sinhhoc12ab.firebaseapp.com",
+    projectId: "sinhhoc12ab",
+    storageBucket: "sinhhoc12ab.firebasestorage.app",
+    messagingSenderId: "621887603397",
+    appId: "1:621887603397:web:bffae432274982520366ac",
+    measurementId: "G-382LG1MS0T"
+  };
+
+  const CLIENT_ID_KEY = 'sh12_device_client_id_v1';
+
+  function getOrCreateClientId() {
+    try {
+      let id = localStorage.getItem(CLIENT_ID_KEY);
+      if (!id) {
+        id = 'dev_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 8);
+        localStorage.setItem(CLIENT_ID_KEY, id);
+      }
+      return id;
+    } catch (e) {
+      return 'dev_' + Math.random().toString(36).slice(2, 10);
+    }
+  }
 
   let fbApp = null;
   let fbAuth = null;
@@ -117,9 +138,7 @@ window.APP_CLOUD = (function () {
         let resolved = false;
         fbAuth.onAuthStateChanged(user => {
           notifyAuthChange(user);
-          if (user) {
-            logVisitAndProfile(user);
-          }
+          logVisitAndProfile(user);
           if (!resolved) {
             resolved = true;
             resolve();
@@ -191,8 +210,10 @@ window.APP_CLOUD = (function () {
   }
 
   async function logVisitAndProfile(user) {
-    if (!fbDb || !user) return;
-    const sessionTag = `${user.uid}_${new Date().toISOString().slice(0, 13)}`;
+    if (!fbDb) return;
+    const clientId = getOrCreateClientId();
+    const actorId = (user && user.uid) ? user.uid : clientId;
+    const sessionTag = `${actorId}_${new Date().toISOString().slice(0, 13)}`;
     if (lastLoggedSessionKey === sessionTag) return;
     lastLoggedSessionKey = sessionTag;
 
@@ -200,9 +221,11 @@ window.APP_CLOUD = (function () {
     const stu = window.APP_STUDENT ? window.APP_STUDENT.getActiveProfile() : null;
     try {
       await fbDb.collection('visits').add({
-        uid: user.uid,
-        email: user.email || '',
-        displayName: user.displayName || (stu && stu.nickname) || 'Người dùng',
+        clientId,
+        uid: actorId,
+        isAuthenticated: Boolean(user),
+        email: (user && user.email) || '',
+        displayName: (user && user.displayName) || (stu && stu.nickname) || 'Khách',
         os: dev.os,
         formFactor: dev.formFactor,
         deviceLabel: dev.deviceLabel,
@@ -216,16 +239,21 @@ window.APP_CLOUD = (function () {
   }
 
   async function syncUserSnapshot(userOverride) {
-    const user = userOverride || currentUser;
-    if (!fbDb || !user) return;
+    const user = userOverride !== undefined ? userOverride : currentUser;
+    if (!fbDb) return;
+    const clientId = getOrCreateClientId();
+    const docId = (user && user.uid) ? user.uid : clientId;
     const dev = detectDeviceMeta();
     const stu = window.APP_STUDENT ? window.APP_STUDENT.getActiveProfile() : null;
     const st = window.APP_ANALYTICS ? window.APP_ANALYTICS.getStats() : null;
     try {
-      await fbDb.collection('users').doc(user.uid).set({
-        uid: user.uid,
-        email: user.email || '',
-        displayName: user.displayName || (stu && stu.nickname) || user.email || 'Học sinh',
+      await fbDb.collection('users').doc(docId).set({
+        docId,
+        clientId,
+        uid: (user && user.uid) || '',
+        isAuthenticated: Boolean(user),
+        email: (user && user.email) || '',
+        displayName: (user && user.displayName) || (stu && stu.nickname) || (user && user.email) || 'Khách (Thiết bị)',
         xp: stu ? (stu.xp || 0) : 0,
         level: stu ? stu.rank.level : 1,
         rankTitle: stu ? stu.rank.title : 'Tập sự Di truyền',
@@ -273,8 +301,47 @@ window.APP_CLOUD = (function () {
         recentVisits: visits.slice(0, 25)
       };
     } catch (e) {
-      return { ok: false, error: e.message || 'Không có quyền đọc báo cáo hoặc chưa tạo Firestore Rules.' };
+      return {
+        ok: false,
+        error: `${e.message || 'Không có quyền đọc báo cáo.'} Hãy kiểm tra đã tạo Firestore Database và Publish Rules cấp quyền đọc cho ${currentUser.email || 'Gmail giáo viên'} chưa.`
+      };
     }
+  }
+
+  function exportCloudReportCsv(rep) {
+    if (!rep || !rep.ok) return;
+    const lines = [
+      ['Báo cáo Thống kê Đa Thiết Bị — Phả Hệ Sinh Học 12'],
+      ['Thời điểm xuất', new Date().toLocaleString('vi-VN')],
+      ['Tổng lượt truy cập (Cloud)', rep.totalVisits, 'Số thiết bị / người dùng ghi nhận', rep.uniqueUsers],
+      ['Phân bố thiết bị', Object.entries(rep.deviceCounts || {}).map(([k, v]) => `${k}: ${v}`).join(' | ')],
+      ['Hệ điều hành', Object.entries(rep.osCounts || {}).map(([k, v]) => `${k}: ${v}`).join(' | ')],
+      [],
+      ['Họ tên / Nickname', 'Email Google', 'Cấp độ', 'Danh hiệu', 'Điểm XP', 'Sơ đồ 100%', 'Lượt đúng/Tổng', 'Thiết bị gần nhất', 'Hoạt động gần nhất']
+    ];
+    (rep.users || []).forEach(u => {
+      lines.push([
+        u.displayName || '',
+        u.email || '',
+        `Lv.${u.level || 1}`,
+        u.rankTitle || '',
+        u.xp || 0,
+        u.completedVariants || 0,
+        `${u.correctActions || 0}/${u.totalActions || 0}`,
+        u.lastDevice || '',
+        u.lastSeenIso || ''
+      ]);
+    });
+    const csvText = '\uFEFF' + lines.map(row => row.map(cell => `"${String(cell ?? '').replace(/"/g, '""')}"`).join(',')).join('\r\n');
+    const blob = new Blob([csvText], { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `bao-cao-da-thiet-bi-pha-he-${new Date().toISOString().slice(0, 10)}.csv`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
   return {
@@ -289,6 +356,7 @@ window.APP_CLOUD = (function () {
     signInWithEmail,
     signOut,
     syncUserSnapshot,
-    fetchCrossDeviceReport
+    fetchCrossDeviceReport,
+    exportCloudReportCsv
   };
 })();
