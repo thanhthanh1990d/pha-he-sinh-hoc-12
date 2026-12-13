@@ -38,7 +38,8 @@ window.APP_ANALYTICS = (function () {
         tab2Attempts: 0, tab2Correct: 0,
         tab3Attempts: 0, tab3Correct: 0,
         exportCount: 0,
-        customEditCount: 0
+        customEditCount: 0,
+        shareCount: 0
       },
       byCase: {} // caseId -> { views, stepAAttempts, stepACorrect, stepBAttempts, stepBCorrect, tab2Attempts, tab2Correct, tab3Attempts, tab3Correct }
     };
@@ -241,6 +242,12 @@ window.APP_ANALYTICS = (function () {
     saveStats();
   }
 
+  function trackShare(channel) {
+    stats.totals.shareCount = (stats.totals.shareCount || 0) + 1;
+    saveStats();
+    sendCloudEvent('share_app', { channel: channel || 'copy' });
+  }
+
   function trackChallengeResult(score, total, scopeCaseId) {
     stats.totals.challengeCount = (stats.totals.challengeCount || 0) + 1;
     saveStats();
@@ -376,6 +383,7 @@ window.APP_ANALYTICS = (function () {
     trackAttempt,
     trackExport,
     trackCustomEdit,
+    trackShare,
     trackChallengeResult,
     resetStats,
     getStats,

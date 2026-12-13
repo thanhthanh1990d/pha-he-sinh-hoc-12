@@ -2105,6 +2105,30 @@ body.mode-challenge #practice-workspace {
   border-radius: 12px;
 }
 
+.share-link-btn {
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
+}
+
+.share-qr-card {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 12px;
+  background: #f8fafc;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+
+.share-qr-card img {
+  border-radius: 8px;
+  border: 1px solid #cbd5e1;
+  background: #ffffff;
+  padding: 4px;
+  flex-shrink: 0;
+}
+
 /* Mobile Quick Genotype Bottom Sheet */
 .mobile-geno-sheet {
   position: fixed;
@@ -2468,6 +2492,10 @@ body.mode-challenge #practice-workspace {
   }
   #topbar-menu.topbar-utility-row {
     grid-row: 4;
+  }
+  .share-qr-card {
+    flex-direction: column;
+    text-align: center;
   }
 }
 

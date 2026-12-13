@@ -1228,6 +1228,9 @@
     if ($('btn-tour')) {
       $('btn-tour').addEventListener('click', () => openOnboardingTour());
     }
+    if ($('btn-share')) {
+      $('btn-share').addEventListener('click', openShareModal);
+    }
     $('btn-guide').addEventListener('click', () => $('guide-modal').classList.remove('hidden'));
     $('btn-close-guide').addEventListener('click', () => $('guide-modal').classList.add('hidden'));
     $('guide-modal').addEventListener('click', e => {
@@ -3385,7 +3388,7 @@
         <div class="kpi-card">
           <div class="kpi-label">Sơ đồ đã khám phá</div>
           <div class="kpi-val">${st.viewedVariants.length}/40</div>
-          <div class="kpi-sub">Xuất phiếu: ${t.exportCount} • Tự tạo: ${t.customEditCount}</div>
+          <div class="kpi-sub">Xuất phiếu: ${t.exportCount} • Tự tạo: ${t.customEditCount} • Chia sẻ: ${t.shareCount || 0}</div>
         </div>
         <div class="kpi-card">
           <div class="kpi-label">Độ chính xác Dự đoán</div>
@@ -3635,6 +3638,12 @@
 
     $('btn-stu-save-name').addEventListener('click', () => handleSave(false));
     $('btn-stu-new-profile').addEventListener('click', () => handleSave(true));
+    if ($('btn-stu-share')) {
+      $('btn-stu-share').addEventListener('click', () => {
+        modal.classList.add('hidden');
+        openShareModal();
+      });
+    }
     $('stu-nickname-input').addEventListener('keydown', e => {
       if (e.key === 'Enter') {
         e.preventDefault();
@@ -4083,6 +4092,145 @@
     };
 
     renderEntryBody();
+    modal.classList.remove('hidden');
+  }
+
+  /* ================= QUICK SHARE MODAL ================= */
+  function getShareUrl() {
+    if (window.location.protocol === 'https:' && !/localhost|127\.0\.0\.1/i.test(window.location.hostname)) {
+      return window.location.origin + window.location.pathname;
+    }
+    return 'https://thanhthanh1990d.github.io/pha-he-sinh-hoc-12/';
+  }
+
+  async function copyTextToClipboard(text) {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      try {
+        await navigator.clipboard.writeText(text);
+        return true;
+      } catch (e) {}
+    }
+    try {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.setAttribute('readonly', '');
+      ta.style.position = 'fixed';
+      ta.style.left = '-9999px';
+      document.body.appendChild(ta);
+      ta.select();
+      const ok = document.execCommand('copy');
+      document.body.removeChild(ta);
+      return ok;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  function openShareModal() {
+    const modal = $('share-modal');
+    const body = $('share-modal-body');
+    const closeBtn = $('btn-close-share');
+    if (!modal || !body) return;
+
+    const closeModal = () => modal.classList.add('hidden');
+    if (closeBtn) closeBtn.onclick = closeModal;
+    modal.onclick = e => { if (e.target === modal) closeModal(); };
+
+    const url = getShareUrl();
+    const stu = STUDENT ? STUDENT.getActiveProfile() : null;
+    const hasXp = Boolean(stu && stu.xp > 0);
+    const inviteText = hasXp
+      ? `🧬 Mình đang đạt ${stu.rank.icon} Lv.${stu.rank.level} (${stu.rank.title} • ${stu.xp} XP) trên Phả Hệ Sinh Học 12! Cùng vào luyện tập & thi thử thách ngay tại: ${url}`
+      : `🧬 Mời bạn cùng luyện tập & giải mã 40 sơ đồ phả hệ Sinh học 12 (Kết nối tri thức với cuộc sống) ngay tại: ${url}`;
+
+    const qrApiUrl = `https://api.qrserver.com/v1/create-qr-code/?size=180x180&data=${encodeURIComponent(url)}`;
+    const fbShareUrl = `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(url)}`;
+    const mailUrl = `mailto:?subject=${encodeURIComponent('Phả Hệ Sinh Học 12 — Mô hình tương tác')}&body=${encodeURIComponent(inviteText)}`;
+
+    body.innerHTML = `
+      <p class="helper-text" style="margin-top:0">Gửi nhanh đường dẫn hoặc mã QR để bạn bè, học sinh cùng mở luyện tập trên điện thoại và máy tính:</p>
+
+      <button type="button" id="btn-share-native" class="ctrl-btn export-primary" style="width:100%;justify-content:center;margin-bottom:12px">
+        📲 Chia sẻ nhanh qua Zalo / Messenger / Thiết bị...
+      </button>
+
+      <div class="section-box" style="margin-bottom:12px">
+        <strong style="display:block;margin-bottom:6px">🔗 Đường dẫn trang web:</strong>
+        <div class="practice-input-row">
+          <input id="share-url-input" type="text" class="practice-input" value="${escapeHtml(url)}" readonly />
+          <button type="button" id="btn-share-copy-url" class="small-btn primary-outline">📋 Sao chép link</button>
+        </div>
+        <div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap">
+          <button type="button" id="btn-share-copy-invite" class="small-btn accent-outline">💬 Sao chép lời mời${hasXp ? ' kèm thành tích' : ''}</button>
+          <a href="${fbShareUrl}" target="_blank" rel="noopener noreferrer" id="btn-share-fb" class="small-btn share-link-btn">📘 Facebook</a>
+          <a href="${mailUrl}" id="btn-share-email" class="small-btn share-link-btn">📧 Email</a>
+        </div>
+        <div id="share-feedback" class="feedback-box success hidden" style="margin-top:8px"></div>
+      </div>
+
+      <div class="share-qr-card">
+        <img id="share-qr-img" src="${qrApiUrl}" alt="Mã QR mở trang Phả Hệ Sinh Học 12" width="160" height="160" loading="lazy" />
+        <div>
+          <strong>📱 Quét mã QR bằng Camera</strong>
+          <p class="helper-text" style="margin:4px 0 0">Đưa điện thoại quét trực tiếp mã QR này để mở ngay không cần gõ địa chỉ web.</p>
+        </div>
+      </div>
+    `;
+
+    const qrImg = $('share-qr-img');
+    if (qrImg) {
+      qrImg.onerror = () => {
+        const card = qrImg.closest('.share-qr-card');
+        if (card) card.style.display = 'none';
+      };
+    }
+
+    const showShareFeedback = msg => {
+      const fb = $('share-feedback');
+      if (!fb) return;
+      fb.textContent = msg;
+      fb.classList.remove('hidden');
+    };
+
+    $('btn-share-native').onclick = async () => {
+      if (navigator.share) {
+        try {
+          await navigator.share({
+            title: 'Phả Hệ Sinh Học 12 — Kết nối tri thức với cuộc sống',
+            text: inviteText,
+            url
+          });
+          ANALYTICS.trackShare('web_share_api');
+          showShareFeedback('✅ Đã mở bảng chia sẻ hệ thống!');
+          return;
+        } catch (e) {
+          if (e && e.name === 'AbortError') return;
+        }
+      }
+      const ok = await copyTextToClipboard(inviteText);
+      ANALYTICS.trackShare('clipboard_fallback');
+      showShareFeedback(ok
+        ? '✅ Trình duyệt chưa hỗ trợ chia sẻ trực tiếp — đã sao chép sẵn lời mời & link để bạn dán vào Zalo/Messenger!'
+        : '⚠️ Vui lòng nhấn giữ ô link phía trên để sao chép.');
+    };
+
+    $('btn-share-copy-url').onclick = async () => {
+      const inp = $('share-url-input');
+      if (inp) inp.select();
+      const ok = await copyTextToClipboard(url);
+      ANALYTICS.trackShare('copy_url');
+      showShareFeedback(ok ? '✅ Đã sao chép đường dẫn trang web!' : '⚠️ Vui lòng sao chép thủ công từ ô phía trên.');
+    };
+
+    $('btn-share-copy-invite').onclick = async () => {
+      const ok = await copyTextToClipboard(inviteText);
+      ANALYTICS.trackShare('copy_invite');
+      showShareFeedback(ok ? '✅ Đã sao chép lời mời kèm link — bạn chỉ cần dán gửi bạn bè!' : '⚠️ Không thể tự sao chép, vui lòng sao chép link phía trên.');
+    };
+
+    $('btn-share-fb').onclick = () => ANALYTICS.trackShare('facebook');
+    $('btn-share-email').onclick = () => ANALYTICS.trackShare('email');
+
     modal.classList.remove('hidden');
   }
 

@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Phả Hệ Sinh Học 12 — Kết nối tri thức với cuộc sống</title>
-  <link rel="stylesheet" href="css/styles.css?v=20261213a" />
+  <link rel="stylesheet" href="css/styles.css?v=20261213b" />
 </head>
 <body class="role-student">
   <header class="topbar">
@@ -62,6 +62,10 @@
         <button id="btn-guide" class="ctrl-btn" type="button" title="Xem quy ước ký hiệu phả hệ chuẩn">
           <span class="btn-icon">📖</span>
           <span>Quy ước</span>
+        </button>
+        <button id="btn-share" class="ctrl-btn" type="button" title="Chia sẻ nhanh trang web & mã QR cho bạn bè hoặc lớp học">
+          <span class="btn-icon">📤</span>
+          <span>Chia sẻ</span>
         </button>
         <button id="btn-switch-role" class="ctrl-btn role-switch-btn" type="button" title="Chuyển đổi giữa giao diện Học sinh và Giáo viên">
           <span class="btn-icon">👩‍🏫</span>
@@ -659,6 +663,7 @@ service cloud.firestore {
             <input id="stu-nickname-input" type="text" class="practice-input" maxlength="32" placeholder="Nhập Nickname / Tên + Lớp của bạn..." autocomplete="off" />
             <button type="button" id="btn-stu-save-name" class="ctrl-btn export-primary">💾 Lưu Nickname</button>
             <button type="button" id="btn-stu-new-profile" class="small-btn primary-outline" title="Tạo hoặc chuyển sang hồ sơ học sinh khác khi dùng chung máy">➕ Học sinh khác</button>
+            <button type="button" id="btn-stu-share" class="small-btn accent-outline" title="Chia sẻ thành tích & rủ bạn bè cùng luyện tập">📤 Rủ bạn cùng học</button>
           </div>
           <div id="stu-name-feedback" class="feedback-box hidden"></div>
         </div>
@@ -679,19 +684,30 @@ service cloud.firestore {
     </div>
   </div>
 
+  <!-- Quick Share Modal -->
+  <div id="share-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="share-modal-title">
+    <div class="modal-card" style="max-width:540px">
+      <div class="modal-header">
+        <h2 id="share-modal-title">📤 Chia sẻ Phả Hệ Sinh Học 12</h2>
+        <button id="btn-close-share" class="small-btn" type="button">✕ Đóng</button>
+      </div>
+      <div class="modal-body" id="share-modal-body"></div>
+    </div>
+  </div>
+
   <!-- Floating XP / Level-Up Toast -->
   <div id="xp-toast" class="xp-toast hidden" role="status" aria-live="polite"></div>
 
   <!-- Hidden Print Area for window.print() -->
   <div id="print-area" class="print-area"></div>
 
-  <script src="js/pedigrees.js?v=20261213a"></script>
-  <script src="js/genetics.js?v=20261213a"></script>
-  <script src="js/variants.js?v=20261213a"></script>
-  <script src="js/student.js?v=20261213a"></script>
-  <script src="js/challenge.js?v=20261213a"></script>
-  <script src="js/cloud.js?v=20261213a"></script>
-  <script src="js/analytics.js?v=20261213a"></script>
-  <script src="js/app.js?v=20261213a"></script>
+  <script src="js/pedigrees.js?v=20261213b"></script>
+  <script src="js/genetics.js?v=20261213b"></script>
+  <script src="js/variants.js?v=20261213b"></script>
+  <script src="js/student.js?v=20261213b"></script>
+  <script src="js/challenge.js?v=20261213b"></script>
+  <script src="js/cloud.js?v=20261213b"></script>
+  <script src="js/analytics.js?v=20261213b"></script>
+  <script src="js/app.js?v=20261213b"></script>
 </body>
 </html>
