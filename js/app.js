@@ -4143,18 +4143,20 @@
       ? `🧬 Mình đang đạt ${stu.rank.icon} Lv.${stu.rank.level} (${stu.rank.title} • ${stu.xp} XP) trên Phả Hệ Sinh Học 12! Cùng vào luyện tập & thi thử thách ngay tại: ${url}`
       : `🧬 Mời bạn cùng luyện tập & giải mã 40 sơ đồ phả hệ Sinh học 12 (Kết nối tri thức với cuộc sống) ngay tại: ${url}`;
 
-    const qrApiUrl = `https://api.qrserver.com/v1/create-qr-code/?size=180x180&data=${encodeURIComponent(url)}`;
+    const qrSvg = window.APP_QR
+      ? window.APP_QR.toSvg(url, 144)
+      : '';
     const fbShareUrl = `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(url)}`;
     const mailUrl = `mailto:?subject=${encodeURIComponent('Phả Hệ Sinh Học 12 — Mô hình tương tác')}&body=${encodeURIComponent(inviteText)}`;
 
     body.innerHTML = `
-      <p class="helper-text" style="margin-top:0">Gửi nhanh đường dẫn hoặc mã QR để bạn bè, học sinh cùng mở luyện tập trên điện thoại và máy tính:</p>
+      <p class="helper-text" style="margin-top:0;margin-bottom:8px">Gửi nhanh đường dẫn hoặc mã QR để bạn bè, học sinh cùng mở luyện tập:</p>
 
-      <button type="button" id="btn-share-native" class="ctrl-btn export-primary" style="width:100%;justify-content:center;margin-bottom:12px">
+      <button type="button" id="btn-share-native" class="ctrl-btn export-primary" style="width:100%;justify-content:center;margin-bottom:10px">
         📲 Chia sẻ nhanh qua Zalo / Messenger / Thiết bị...
       </button>
 
-      <div class="section-box" style="margin-bottom:12px">
+      <div class="section-box" style="margin-bottom:10px">
         <strong style="display:block;margin-bottom:6px">🔗 Đường dẫn trang web:</strong>
         <div class="practice-input-row">
           <input id="share-url-input" type="text" class="practice-input" value="${escapeHtml(url)}" readonly />
@@ -4168,22 +4170,16 @@
         <div id="share-feedback" class="feedback-box success hidden" style="margin-top:8px"></div>
       </div>
 
-      <div class="share-qr-card">
-        <img id="share-qr-img" src="${qrApiUrl}" alt="Mã QR mở trang Phả Hệ Sinh Học 12" width="160" height="160" loading="lazy" />
-        <div>
-          <strong>📱 Quét mã QR bằng Camera</strong>
-          <p class="helper-text" style="margin:4px 0 0">Đưa điện thoại quét trực tiếp mã QR này để mở ngay không cần gõ địa chỉ web.</p>
+      ${qrSvg ? `
+        <div class="share-qr-card">
+          <div id="share-qr-svg-wrap" class="share-qr-svg-wrap">${qrSvg}</div>
+          <div>
+            <strong>📱 Quét mã QR bằng Camera</strong>
+            <p class="helper-text" style="margin:4px 0 0">Đưa điện thoại quét trực tiếp mã QR này để mở ngay không cần gõ địa chỉ web.</p>
+          </div>
         </div>
-      </div>
+      ` : ''}
     `;
-
-    const qrImg = $('share-qr-img');
-    if (qrImg) {
-      qrImg.onerror = () => {
-        const card = qrImg.closest('.share-qr-card');
-        if (card) card.style.display = 'none';
-      };
-    }
 
     const showShareFeedback = msg => {
       const fb = $('share-feedback');

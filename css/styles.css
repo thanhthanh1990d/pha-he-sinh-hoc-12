@@ -2121,7 +2121,9 @@ body.mode-challenge #practice-workspace {
   border-radius: 12px;
 }
 
+.share-qr-svg-wrap svg,
 .share-qr-card img {
+  display: block;
   border-radius: 8px;
   border: 1px solid #cbd5e1;
   background: #ffffff;
