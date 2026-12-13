@@ -308,6 +308,86 @@ window.APP_CLOUD = (function () {
     }
   }
 
+  function getLocalTeacherProfile(uid) {
+    if (!uid) return null;
+    try {
+      const raw = localStorage.getItem(`sh12_teacher_profile_${uid}`);
+      return raw ? JSON.parse(raw) : null;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function setLocalTeacherProfile(uid, profile) {
+    if (!uid || !profile) return;
+    try {
+      localStorage.setItem(`sh12_teacher_profile_${uid}`, JSON.stringify(profile));
+    } catch (e) {}
+  }
+
+  async function getTeacherProfile(userOverride) {
+    const user = userOverride || currentUser;
+    if (!user || !user.uid) return null;
+    const local = getLocalTeacherProfile(user.uid);
+    if (local && local.fullName) return local;
+    if (fbDb) {
+      try {
+        const doc = await fbDb.collection('users').doc(user.uid).get();
+        if (doc.exists) {
+          const data = doc.data();
+          if (data && data.teacherProfile && data.teacherProfile.fullName) {
+            setLocalTeacherProfile(user.uid, data.teacherProfile);
+            return data.teacherProfile;
+          }
+        }
+      } catch (e) {}
+    }
+    return null;
+  }
+
+  async function saveTeacherProfile(profileData) {
+    const user = currentUser;
+    if (!user || !user.uid) return { ok: false, error: 'Chưa đăng nhập tài khoản.' };
+    const clean = {
+      fullName: String(profileData.fullName || '').trim(),
+      school: String(profileData.school || '').trim(),
+      province: String(profileData.province || '').trim(),
+      subject: String(profileData.subject || 'Sinh học 12 — KNTT').trim(),
+      phone: String(profileData.phone || '').trim(),
+      email: user.email || '',
+      registeredAt: new Date().toISOString()
+    };
+    if (!clean.fullName || !clean.school || !clean.province) {
+      return { ok: false, error: 'Vui lòng điền đầy đủ Họ tên, Trường/Đơn vị và Tỉnh/Thành phố.' };
+    }
+    setLocalTeacherProfile(user.uid, clean);
+    try {
+      if (user.updateProfile) {
+        await user.updateProfile({ displayName: clean.fullName });
+      }
+    } catch (e) {}
+    if (fbDb) {
+      const dev = detectDeviceMeta();
+      const clientId = getOrCreateClientId();
+      try {
+        await fbDb.collection('users').doc(user.uid).set({
+          docId: user.uid,
+          clientId,
+          uid: user.uid,
+          isAuthenticated: true,
+          isTeacher: true,
+          email: user.email || '',
+          displayName: clean.fullName,
+          teacherProfile: clean,
+          lastDevice: dev.deviceLabel,
+          lastSeenMs: Date.now(),
+          lastSeenIso: new Date().toISOString()
+        }, { merge: true });
+      } catch (e) {}
+    }
+    return { ok: true, profile: clean };
+  }
+
   function exportCloudReportCsv(rep) {
     if (!rep || !rep.ok) return;
     const lines = [
@@ -357,6 +437,8 @@ window.APP_CLOUD = (function () {
     signOut,
     syncUserSnapshot,
     fetchCrossDeviceReport,
-    exportCloudReportCsv
+    exportCloudReportCsv,
+    getTeacherProfile,
+    saveTeacherProfile
   };
 })();

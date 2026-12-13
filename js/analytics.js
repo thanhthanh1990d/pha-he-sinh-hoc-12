@@ -5,9 +5,13 @@ window.APP_ANALYTICS = (function () {
   const STATS_KEY = 'sh12_pedigree_stats_v1';
   const ADMIN_KEY = 'sh12_pedigree_admin_v1';
 
+  const DEFAULT_PIN_SHA256 = 'e892c2f1b66108810c920748fbe66e3f97e47653c41970b0eb32f1c3bf5a9cf5';
+  const DEFAULT_PIN_FNV = 'fnv_ad154b62';
+
   const DEFAULT_ADMIN = {
-    pinEnabled: false,
-    pinHash: '',
+    pinEnabled: true,
+    pinHash: DEFAULT_PIN_SHA256,
+    pinExplicitlyDisabled: false,
     examMode: false, // Ẩn gợi ý và nút đáp án ở Tab 2 khi làm kiểm tra
     teacherName: '',
     schoolName: 'Bộ sách Kết nối tri thức với cuộc sống • Sinh học 12',
@@ -60,6 +64,10 @@ window.APP_ANALYTICS = (function () {
 
   let stats = { ...createEmptyStats(), ...safeGet(STATS_KEY, {}) };
   let adminCfg = { ...DEFAULT_ADMIN, ...safeGet(ADMIN_KEY, {}) };
+  if (!adminCfg.pinHash && !adminCfg.pinExplicitlyDisabled) {
+    adminCfg.pinEnabled = true;
+    adminCfg.pinHash = DEFAULT_PIN_SHA256;
+  }
   let sessionUnlocked = false;
   let timerStarted = false;
 
@@ -259,7 +267,11 @@ window.APP_ANALYTICS = (function () {
   }
 
   async function updateAdminConfig(partial) {
-    adminCfg = { ...adminCfg, ...partial };
+    const extra = {};
+    if (Object.prototype.hasOwnProperty.call(partial, 'pinEnabled')) {
+      extra.pinExplicitlyDisabled = !partial.pinEnabled;
+    }
+    adminCfg = { ...adminCfg, ...partial, ...extra };
     saveAdminCfg();
     loadGa4IfConfigured();
     if (window.APP_CLOUD && adminCfg.firebaseConfigJson) {
@@ -272,6 +284,7 @@ window.APP_ANALYTICS = (function () {
     const hash = await hashPin(newPin);
     adminCfg.pinHash = hash;
     adminCfg.pinEnabled = true;
+    adminCfg.pinExplicitlyDisabled = false;
     sessionUnlocked = true;
     saveAdminCfg();
     return true;
@@ -283,7 +296,7 @@ window.APP_ANALYTICS = (function () {
       return true;
     }
     const h = await hashPin(pin);
-    if (h === adminCfg.pinHash) {
+    if (h === adminCfg.pinHash || (adminCfg.pinHash === DEFAULT_PIN_SHA256 && h === DEFAULT_PIN_FNV)) {
       sessionUnlocked = true;
       return true;
     }

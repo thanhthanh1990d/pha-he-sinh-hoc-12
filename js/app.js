@@ -1056,11 +1056,7 @@
         if (state.userRole === 'teacher') {
           setUserRole('student');
         } else {
-          if (!ANALYTICS.isAdminAuthorized()) {
-            openPinModal(() => setUserRole('teacher'));
-            return;
-          }
-          setUserRole('teacher');
+          ensureTeacherGate(() => setUserRole('teacher'));
         }
       });
     }
@@ -1131,19 +1127,15 @@
     }
 
     $('btn-teacher').addEventListener('click', () => {
-      if (!state.teacherMode && !ANALYTICS.isAdminAuthorized()) {
-        openPinModal(applyTeacherToggle);
+      if (state.teacherMode) {
+        applyTeacherToggle();
         return;
       }
-      applyTeacherToggle();
+      ensureTeacherGate(applyTeacherToggle);
     });
 
     $('btn-admin').addEventListener('click', () => {
-      if (!ANALYTICS.isAdminAuthorized()) {
-        openPinModal(openAdminModal);
-        return;
-      }
-      openAdminModal();
+      ensureTeacherGate(openAdminModal);
     });
 
     $('chk-show-carriers').addEventListener('change', e => {
@@ -3078,6 +3070,257 @@
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
+  async function ensureTeacherGate(onVerified) {
+    if (CLOUD) {
+      if (!CLOUD.isReady()) {
+        await CLOUD.init(ANALYTICS.getAdminConfig().firebaseConfigJson);
+      }
+      const user = CLOUD.isReady() ? CLOUD.getCurrentUser() : null;
+      const teacherProf = user ? await CLOUD.getTeacherProfile(user) : null;
+      if (!user || !teacherProf) {
+        openTeacherAuthModal(() => ensureTeacherGate(onVerified));
+        return;
+      }
+    }
+    if (!ANALYTICS.isAdminAuthorized()) {
+      openPinModal(onVerified);
+      return;
+    }
+    if (typeof onVerified === 'function') onVerified();
+  }
+
+  function openTeacherAuthModal(onComplete) {
+    const modal = $('teacher-auth-modal');
+    const body = $('teacher-auth-body');
+    const closeBtn = $('btn-close-teacher-auth');
+    if (!modal || !body) return;
+
+    const closeModal = () => modal.classList.add('hidden');
+    if (closeBtn) closeBtn.onclick = closeModal;
+    modal.onclick = e => { if (e.target === modal) closeModal(); };
+
+    let authTab = 'google'; // 'google' | 'register'
+
+    const renderBody = async () => {
+      const cloudReady = Boolean(CLOUD && CLOUD.isReady());
+      const curUser = cloudReady ? CLOUD.getCurrentUser() : null;
+
+      if (!cloudReady) {
+        body.innerHTML = `
+          <div class="feedback-box error" style="margin-bottom:12px">
+            ⚠️ Chức năng dành cho Giáo viên yêu cầu kết nối Internet để xác thực Tài khoản Google / Đăng ký tài khoản giáo viên qua Firebase.
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <button type="button" id="btn-ta-retry" class="ctrl-btn export-primary">🔄 Thử kết nối lại</button>
+            <button type="button" id="btn-ta-cancel" class="small-btn">Hủy</button>
+          </div>
+        `;
+        $('btn-ta-retry').onclick = async () => {
+          if (CLOUD) await CLOUD.init(ANALYTICS.getAdminConfig().firebaseConfigJson);
+          renderBody();
+        };
+        $('btn-ta-cancel').onclick = closeModal;
+        return;
+      }
+
+      // Đã đăng nhập nhưng chưa khai báo thông tin Giáo viên
+      if (curUser) {
+        body.innerHTML = `
+          <div class="feedback-box success" style="margin-bottom:10px">
+            ✅ Đã xác thực tài khoản: <strong>${escapeHtml(curUser.displayName || curUser.email)}</strong> (${escapeHtml(curUser.email || '')})
+          </div>
+          <p class="helper-text" style="margin-top:0">Vui lòng khai báo một số thông tin giáo viên lần đầu để hoàn tất quyền truy cập:</p>
+          <div class="admin-form-grid" style="margin-bottom:10px">
+            <label class="export-field">
+              <span>Họ và tên Giáo viên (*):</span>
+              <input type="text" id="ta-prof-name" value="${escapeHtml(curUser.displayName || '')}" placeholder="VD: Cô Nguyễn Thu Hà" />
+            </label>
+            <label class="export-field">
+              <span>Trường / Đơn vị công tác (*):</span>
+              <input type="text" id="ta-prof-school" placeholder="VD: Trường THPT Lê Quý Đôn" />
+            </label>
+            <label class="export-field">
+              <span>Tỉnh / Thành phố (*):</span>
+              <input type="text" id="ta-prof-province" placeholder="VD: TP. Hồ Chí Minh / Hà Nội..." />
+            </label>
+            <label class="export-field">
+              <span>Bộ môn / Khối giảng dạy:</span>
+              <input type="text" id="ta-prof-subject" value="Sinh học 12 — KNTT" />
+            </label>
+            <label class="export-field">
+              <span>Số điện thoại / Zalo (tuỳ chọn):</span>
+              <input type="text" id="ta-prof-phone" placeholder="Không bắt buộc" />
+            </label>
+          </div>
+          <div id="ta-prof-err" class="feedback-box error hidden" style="margin-bottom:8px"></div>
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+            <button type="button" id="btn-ta-signout" class="small-btn">Đổi tài khoản khác</button>
+            <button type="button" id="btn-ta-save-prof" class="ctrl-btn export-primary">💾 Hoàn tất & Nhập mã PIN</button>
+          </div>
+        `;
+
+        $('btn-ta-signout').onclick = async () => {
+          await CLOUD.signOut();
+          renderBody();
+        };
+        $('btn-ta-save-prof').onclick = async () => {
+          const res = await CLOUD.saveTeacherProfile({
+            fullName: $('ta-prof-name').value,
+            school: $('ta-prof-school').value,
+            province: $('ta-prof-province').value,
+            subject: $('ta-prof-subject').value,
+            phone: $('ta-prof-phone').value
+          });
+          if (!res.ok) {
+            const err = $('ta-prof-err');
+            err.textContent = `❌ ${res.error}`;
+            err.classList.remove('hidden');
+            return;
+          }
+          const cfg = ANALYTICS.getAdminConfig();
+          if (!cfg.teacherName) {
+            await ANALYTICS.updateAdminConfig({
+              teacherName: res.profile.fullName,
+              schoolName: res.profile.school
+            });
+            renderFooter();
+          }
+          closeModal();
+          if (typeof onComplete === 'function') onComplete();
+        };
+        return;
+      }
+
+      // Chưa đăng nhập: Hiển thị lựa chọn Đăng nhập Google hoặc Đăng ký tài khoản mới + Khai báo thông tin
+      body.innerHTML = `
+        <p class="helper-text" style="margin-top:0">
+          Chức năng Giáo viên yêu cầu <strong>đăng nhập bằng Tài khoản Google</strong> (hoặc đăng ký tài khoản mới kèm thông tin giáo viên) và xác thực <strong>Mã PIN bảo vệ</strong>.
+        </p>
+        <div class="admin-subtabs" style="margin-bottom:12px">
+          <button type="button" class="admin-tab ${authTab === 'google' ? 'active' : ''}" data-tatab="google">🌐 Đăng nhập Google</button>
+          <button type="button" class="admin-tab ${authTab === 'register' ? 'active' : ''}" data-tatab="register">📝 Đăng ký mới & Khai báo</button>
+        </div>
+
+        ${authTab === 'google' ? `
+          <div class="section-box">
+            <button type="button" id="btn-ta-google" class="ctrl-btn export-primary" style="width:100%;justify-content:center;min-height:46px">
+              🌐 Đăng nhập bằng Tài khoản Google
+            </button>
+            <p class="helper-text" style="margin:8px 0 0">Nếu chưa có tài khoản Google, hãy chuyển sang tab <strong>📝 Đăng ký mới & Khai báo</strong> bên cạnh.</p>
+          </div>
+        ` : `
+          <div class="section-box">
+            <div class="admin-form-grid" style="margin-bottom:8px">
+              <label class="export-field">
+                <span>Email đăng ký (*):</span>
+                <input type="email" id="ta-reg-email" placeholder="giaovien@example.com" />
+              </label>
+              <label class="export-field">
+                <span>Mật khẩu (*, >= 6 ký tự):</span>
+                <input type="password" id="ta-reg-pass" placeholder="Nhập mật khẩu..." />
+              </label>
+              <label class="export-field">
+                <span>Họ và tên Giáo viên (*):</span>
+                <input type="text" id="ta-reg-name" placeholder="VD: Thầy Nguyễn Văn A" />
+              </label>
+              <label class="export-field">
+                <span>Trường / Đơn vị công tác (*):</span>
+                <input type="text" id="ta-reg-school" placeholder="VD: THPT Chuyên..." />
+              </label>
+              <label class="export-field">
+                <span>Tỉnh / Thành phố (*):</span>
+                <input type="text" id="ta-reg-province" placeholder="VD: Đà Nẵng..." />
+              </label>
+              <label class="export-field">
+                <span>Bộ môn / Khối giảng dạy:</span>
+                <input type="text" id="ta-reg-subject" value="Sinh học 12 — KNTT" />
+              </label>
+              <label class="export-field">
+                <span>Số điện thoại / Zalo (tuỳ chọn):</span>
+                <input type="text" id="ta-reg-phone" placeholder="Không bắt buộc" />
+              </label>
+            </div>
+            <button type="button" id="btn-ta-register-submit" class="ctrl-btn export-primary" style="width:100%;justify-content:center">
+              📝 Đăng ký tài khoản & Lưu thông tin
+            </button>
+          </div>
+        `}
+        <div id="ta-auth-err" class="feedback-box error hidden" style="margin-top:8px"></div>
+      `;
+
+      body.querySelectorAll('[data-tatab]').forEach(b => {
+        b.onclick = () => {
+          authTab = b.dataset.tatab;
+          renderBody();
+        };
+      });
+
+      if ($('btn-ta-google')) {
+        $('btn-ta-google').onclick = async () => {
+          const res = await CLOUD.signInWithGoogle();
+          if (!res.ok) {
+            const err = $('ta-auth-err');
+            err.textContent = `❌ ${res.error}`;
+            err.classList.remove('hidden');
+            return;
+          }
+          if (res.user) {
+            const prof = await CLOUD.getTeacherProfile(res.user);
+            if (prof) {
+              closeModal();
+              if (typeof onComplete === 'function') onComplete();
+            } else {
+              renderBody();
+            }
+          }
+        };
+      }
+
+      if ($('btn-ta-register-submit')) {
+        $('btn-ta-register-submit').onclick = async () => {
+          const email = $('ta-reg-email').value.trim();
+          const pass = $('ta-reg-pass').value;
+          const fullName = $('ta-reg-name').value.trim();
+          const school = $('ta-reg-school').value.trim();
+          const province = $('ta-reg-province').value.trim();
+          const subject = $('ta-reg-subject').value.trim();
+          const phone = $('ta-reg-phone').value.trim();
+          const err = $('ta-auth-err');
+
+          if (!email || !pass || !fullName || !school || !province) {
+            err.textContent = '❌ Vui lòng điền đầy đủ các trường bắt buộc (*).';
+            err.classList.remove('hidden');
+            return;
+          }
+
+          const regRes = await CLOUD.registerWithEmail(email, pass, fullName);
+          if (!regRes.ok) {
+            err.textContent = `❌ ${regRes.error}`;
+            err.classList.remove('hidden');
+            return;
+          }
+
+          const profRes = await CLOUD.saveTeacherProfile({ fullName, school, province, subject, phone });
+          if (!profRes.ok) {
+            err.textContent = `❌ ${profRes.error}`;
+            err.classList.remove('hidden');
+            return;
+          }
+          const cfg = ANALYTICS.getAdminConfig();
+          if (!cfg.teacherName) {
+            await ANALYTICS.updateAdminConfig({ teacherName: fullName, schoolName: school });
+            renderFooter();
+          }
+          closeModal();
+          if (typeof onComplete === 'function') onComplete();
+        };
+      }
+    };
+
+    modal.classList.remove('hidden');
+    renderBody();
+  }
+
   let pendingPinCallback = null;
 
   function openPinModal(onUnlocked) {
@@ -3834,16 +4077,8 @@
       }
 
       $('btn-entry-teacher').onclick = () => {
-        const enterTeacher = () => {
-          modal.classList.add('hidden');
-          setUserRole('teacher');
-        };
-        if (!ANALYTICS.isAdminAuthorized()) {
-          modal.classList.add('hidden');
-          openPinModal(enterTeacher);
-          return;
-        }
-        enterTeacher();
+        modal.classList.add('hidden');
+        ensureTeacherGate(() => setUserRole('teacher'));
       };
     };
 
