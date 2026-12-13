@@ -299,11 +299,25 @@ window.APP_STUDENT = (function () {
     return null;
   }
 
-  function recordChallengeBonus(xpAmount, reason) {
+  function recordChallengeBonus(xpAmount, reason, meta = {}) {
     const p = ensureActiveProfile();
     const oldRank = getRankForXp(p.xp);
     p.xp = (p.xp || 0) + Math.max(0, Number(xpAmount) || 0);
     p.challengesCompleted = (p.challengesCompleted || 0) + 1;
+    if (meta.duelWon) {
+      p.duelWins = (p.duelWins || 0) + 1;
+    }
+    if (typeof meta.score === 'number' && typeof meta.total === 'number' && meta.total > 0) {
+      const pct = Math.round((meta.score / meta.total) * 100);
+      const prevPct = typeof p.bestChallengePct === 'number' ? p.bestChallengePct : -1;
+      const better = pct > prevPct || (pct === prevPct && typeof meta.secsUsed === 'number' && (!p.bestChallengeSec || meta.secsUsed < p.bestChallengeSec));
+      if (better) {
+        p.bestChallengePct = pct;
+        p.bestChallengeScore = meta.score;
+        p.bestChallengeTotal = meta.total;
+        if (typeof meta.secsUsed === 'number') p.bestChallengeSec = meta.secsUsed;
+      }
+    }
     p.updatedAt = new Date().toISOString();
     saveStore();
     const newRank = getRankForXp(p.xp);

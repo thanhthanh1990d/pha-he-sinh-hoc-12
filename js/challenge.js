@@ -3,15 +3,43 @@
  * Chỉ hiển thị đáp án đúng và giải thích sau khi hoàn thành toàn bộ bài test.
  */
 window.APP_CHALLENGE = (function () {
+  let activeRng = Math.random;
+
+  function hashString(str) {
+    let h = 2166136261 >>> 0;
+    const s = String(str || '');
+    for (let i = 0; i < s.length; i++) {
+      h ^= s.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    return h >>> 0;
+  }
+
+  function createSeededRng(seedStr) {
+    let a = hashString(seedStr) || 1;
+    return function() {
+      let t = (a += 0x6D2B79F5);
+      t = Math.imul(t ^ (t >>> 15), t | 1);
+      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  function makeDuelSeed() {
+    const num = Math.floor(Math.random() * 0xFFFFFF).toString(36).toUpperCase();
+    const ts = Date.now().toString(36).slice(-4).toUpperCase();
+    return `SH12-${ts}${num}`;
+  }
+
   function pickRandom(arr) {
     if (!arr || !arr.length) return null;
-    return arr[Math.floor(Math.random() * arr.length)];
+    return arr[Math.floor(activeRng() * arr.length)];
   }
 
   function shuffle(arr) {
     const copy = arr.slice();
     for (let i = copy.length - 1; i > 0; i--) {
-      const j = Math.floor(Math.random() * (i + 1));
+      const j = Math.floor(activeRng() * (i + 1));
       [copy[i], copy[j]] = [copy[j], copy[i]];
     }
     return copy;
@@ -164,24 +192,29 @@ window.APP_CHALLENGE = (function () {
    * Tạo bộ câu hỏi Thử thách hoàn chỉnh.
    * @param {Object} opts { DATA, ENGINE, count, scopeCaseId }
    */
-  function generateChallengeSet({ DATA, ENGINE, count = 6, scopeCaseId = 'all' }) {
-    const pool = scopeCaseId && scopeCaseId !== 'all'
-      ? DATA.cases.filter(c => c.id === scopeCaseId)
-      : DATA.cases.slice();
+  function generateChallengeSet({ DATA, ENGINE, count = 6, scopeCaseId = 'all', seed = '' }) {
+    activeRng = seed ? createSeededRng(seed) : Math.random;
+    try {
+      const pool = scopeCaseId && scopeCaseId !== 'all'
+        ? DATA.cases.filter(c => c.id === scopeCaseId)
+        : DATA.cases.slice();
 
-    const activePool = pool.length ? pool : DATA.cases;
-    const kindsCycle = ['mode', 'geno', 'prob', 'mcq', 'tf', 'geno', 'prob', 'mcq', 'mode', 'tf'];
-    const shuffledCases = shuffle(activePool);
+      const activePool = pool.length ? pool : DATA.cases;
+      const kindsCycle = ['mode', 'geno', 'prob', 'mcq', 'tf', 'geno', 'prob', 'mcq', 'mode', 'tf'];
+      const shuffledCases = shuffle(activePool);
 
-    const questions = [];
-    for (let i = 0; i < count; i++) {
-      const c = shuffledCases[i % shuffledCases.length];
-      const maxV = (c.variants && c.variants.length) || 1;
-      const vIdx = Math.floor(Math.random() * maxV);
-      const qKind = kindsCycle[i % kindsCycle.length];
-      questions.push(buildQuestionFromVariant(DATA, ENGINE, c, vIdx, qKind));
+      const questions = [];
+      for (let i = 0; i < count; i++) {
+        const c = shuffledCases[i % shuffledCases.length];
+        const maxV = (c.variants && c.variants.length) || 1;
+        const vIdx = Math.floor(activeRng() * maxV);
+        const qKind = kindsCycle[i % kindsCycle.length];
+        questions.push(buildQuestionFromVariant(DATA, ENGINE, c, vIdx, qKind));
+      }
+      return questions;
+    } finally {
+      activeRng = Math.random;
     }
-    return questions;
   }
 
   function gradeQuestion(ENGINE, q, userAnswer) {
@@ -207,6 +240,7 @@ window.APP_CHALLENGE = (function () {
 
   return {
     generateChallengeSet,
-    gradeQuestion
+    gradeQuestion,
+    makeDuelSeed
   };
 })();

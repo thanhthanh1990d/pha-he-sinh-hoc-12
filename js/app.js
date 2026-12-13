@@ -40,10 +40,15 @@
     activeSubtab: 'predict', // 'predict' | 'punnett' | 'quiz' | 'info'
     refDockCollapsed: false,
     soundEnabled: true,
+    pendingDuel: null,
     challenge: {
       phase: 'setup', // 'setup' | 'running' | 'finished'
       count: 6,
       scopeCaseId: 'all',
+      seed: '',
+      duel: null,
+      duelOutcome: null,
+      secsUsed: 0,
       questions: [],
       currentIndex: 0,
       answers: {},
@@ -527,6 +532,7 @@
           renderStudentPill();
         }
       });
+      state.pendingDuel = CLOUD.parseDuelFromUrl(window.location.search);
     }
     ANALYTICS.initSession();
     renderDiseaseTabs();
@@ -655,6 +661,13 @@
     xpToastTimer = setTimeout(() => {
       toast.classList.add('hidden');
     }, res.leveledUp ? 4200 : 2500);
+    syncLeaderboardSilent();
+  }
+
+  function syncLeaderboardSilent(extraStats = {}) {
+    if (CLOUD && CLOUD.isReady()) {
+      CLOUD.syncLeaderboardEntry({ skipIfZero: true, ...extraStats });
+    }
   }
 
   function renderStudentPill() {
@@ -1228,8 +1241,11 @@
     if ($('btn-tour')) {
       $('btn-tour').addEventListener('click', () => openOnboardingTour());
     }
+    if ($('btn-leaderboard')) {
+      $('btn-leaderboard').addEventListener('click', openLeaderboardModal);
+    }
     if ($('btn-share')) {
-      $('btn-share').addEventListener('click', openShareModal);
+      $('btn-share').addEventListener('click', () => openShareModal(null));
     }
     $('btn-guide').addEventListener('click', () => $('guide-modal').classList.remove('hidden'));
     $('btn-close-guide').addEventListener('click', () => $('guide-modal').classList.add('hidden'));
@@ -3882,11 +3898,21 @@
     const cloudReady = Boolean(CLOUD && CLOUD.isReady());
     const cloudUser = cloudReady ? CLOUD.getCurrentUser() : null;
     const mustLogin = Boolean(admCfg.requireAuth && cloudReady && !cloudUser);
-    let chosenStartMode = state.appMode || 'practice';
+    const incomingDuel = state.pendingDuel;
+    let chosenStartMode = incomingDuel ? 'challenge' : (state.appMode || 'practice');
 
     const renderEntryBody = () => {
       const curCloudUser = cloudReady ? CLOUD.getCurrentUser() : null;
       body.innerHTML = `
+        ${incomingDuel ? `
+          <div class="duel-banner">
+            <div style="font-weight:800;color:#9a3412;font-size:0.96rem">⚔️ LỜI THÁCH ĐẤU TỪ ${escapeHtml(incomingDuel.creatorName || 'MỘT BẠN HỌC')}!</div>
+            <div style="font-size:0.84rem;color:#7c2d12;margin-top:4px">
+              Đề mã <strong>#${escapeHtml(incomingDuel.seed)}</strong> • <strong>${incomingDuel.count} câu</strong>
+              ${incomingDuel.creatorScore !== null ? ` • Mục tiêu vượt qua: <strong>${incomingDuel.creatorScore}/${incomingDuel.creatorTotal || incomingDuel.count}</strong> (${formatClock(incomingDuel.creatorSec || 0)})` : ''}
+            </div>
+          </div>
+        ` : ''}
         ${cloudReady && (admCfg.requireAuth || curCloudUser) ? `
           <div class="section-box" style="background:#eff6ff;border-color:#93c5fd;margin-bottom:10px">
             ${curCloudUser ? `
@@ -3980,8 +4006,13 @@
         const wantTour = $('chk-entry-tour') && $('chk-entry-tour').checked;
         renderStudentPill();
         setUserRole('student');
+        if (incomingDuel && !state.challenge.duel) {
+          applyIncomingDuel(incomingDuel);
+          state.pendingDuel = null;
+        }
         setAppMode(chosenStartMode);
         modal.classList.add('hidden');
+        syncLeaderboardSilent();
         if (wantTour) {
           setTimeout(() => openOnboardingTour(), 180);
         }
@@ -4126,8 +4157,10 @@
     }
   }
 
-  function openShareModal() {
+  function openShareModal(duelMeta) {
+    const isDuelShare = Boolean(duelMeta && (duelMeta.duelId || duelMeta.seed));
     const modal = $('share-modal');
+    const titleEl = $('share-modal-title');
     const body = $('share-modal-body');
     const closeBtn = $('btn-close-share');
     if (!modal || !body) return;
@@ -4136,34 +4169,65 @@
     if (closeBtn) closeBtn.onclick = closeModal;
     modal.onclick = e => { if (e.target === modal) closeModal(); };
 
-    const url = getShareUrl();
+    const baseUrl = getShareUrl();
     const stu = STUDENT ? STUDENT.getActiveProfile() : null;
-    const hasXp = Boolean(stu && stu.xp > 0);
-    const inviteText = hasXp
-      ? `🧬 Mình đang đạt ${stu.rank.icon} Lv.${stu.rank.level} (${stu.rank.title} • ${stu.xp} XP) trên Phả Hệ Sinh Học 12! Cùng vào luyện tập & thi thử thách ngay tại: ${url}`
-      : `🧬 Mời bạn cùng luyện tập & giải mã 40 sơ đồ phả hệ Sinh học 12 (Kết nối tri thức với cuộc sống) ngay tại: ${url}`;
+    const myName = stu && !stu.isGuest ? stu.displayName : 'Bạn cùng lớp';
+
+    let url = baseUrl;
+    let inviteText = '';
+    if (isDuelShare) {
+      if (titleEl) titleEl.textContent = '⚔️ Gửi Kèo Thách Đấu Sinh Học 12';
+      const normalizedDuel = {
+        duelId: duelMeta.duelId || duelMeta.seed,
+        seed: duelMeta.seed || duelMeta.duelId,
+        count: duelMeta.count || 6,
+        scopeCaseId: duelMeta.scopeCaseId || 'all',
+        creatorName: duelMeta.creatorName || myName,
+        creatorScore: typeof duelMeta.creatorScore === 'number' ? duelMeta.creatorScore : undefined,
+        creatorTotal: typeof duelMeta.creatorTotal === 'number' ? duelMeta.creatorTotal : undefined,
+        creatorSec: typeof duelMeta.creatorSec === 'number' ? duelMeta.creatorSec : undefined
+      };
+      url = CLOUD && CLOUD.encodeDuelUrl ? CLOUD.encodeDuelUrl(baseUrl, normalizedDuel) : baseUrl;
+      const scorePart = typeof normalizedDuel.creatorScore === 'number'
+        ? `Mình vừa đạt ${normalizedDuel.creatorScore}/${normalizedDuel.creatorTotal || normalizedDuel.count} câu (${formatClock(normalizedDuel.creatorSec || 0)}) ở đề #${normalizedDuel.seed}! `
+        : `Mình tạo kèo ${normalizedDuel.count} câu hỏi Phả hệ Sinh học 12 (mã #${normalizedDuel.seed})! `;
+      inviteText = `⚔️ THÁCH ĐẤU SINH HỌC 12 từ ${normalizedDuel.creatorName}: ${scorePart}Bấm vào link để làm CÙNG ĐỀ và so tài ngay: ${url}`;
+    } else {
+      if (titleEl) titleEl.textContent = '📤 Chia sẻ Phả Hệ Sinh Học 12';
+      const hasXp = Boolean(stu && stu.xp > 0);
+      inviteText = hasXp
+        ? `🧬 Mình đang đạt ${stu.rank.icon} Lv.${stu.rank.level} (${stu.rank.title} • ${stu.xp} XP) trên Phả Hệ Sinh Học 12! Cùng vào luyện tập & thi thử thách ngay tại: ${url}`
+        : `🧬 Mời bạn cùng luyện tập & giải mã 40 sơ đồ phả hệ Sinh học 12 (Kết nối tri thức với cuộc sống) ngay tại: ${url}`;
+    }
 
     const qrSvg = window.APP_QR
       ? window.APP_QR.toSvg(url, 144)
       : '';
     const fbShareUrl = `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(url)}`;
-    const mailUrl = `mailto:?subject=${encodeURIComponent('Phả Hệ Sinh Học 12 — Mô hình tương tác')}&body=${encodeURIComponent(inviteText)}`;
+    const mailUrl = `mailto:?subject=${encodeURIComponent(isDuelShare ? 'Thách đấu Phả Hệ Sinh Học 12' : 'Phả Hệ Sinh Học 12 — Mô hình tương tác')}&body=${encodeURIComponent(inviteText)}`;
 
     body.innerHTML = `
-      <p class="helper-text" style="margin-top:0;margin-bottom:8px">Gửi nhanh đường dẫn hoặc mã QR để bạn bè, học sinh cùng mở luyện tập:</p>
+      ${isDuelShare ? `
+        <div class="duel-banner" style="margin-bottom:10px">
+          <strong>⚔️ Mã đề đối kháng: #${escapeHtml(duelMeta.seed)}</strong>
+          <div style="font-size:0.82rem;color:#7c2d12;margin-top:3px">
+            Bạn bè mở link hoặc quét QR này sẽ làm <strong>chính xác bộ ${duelMeta.count || 6} câu hỏi giống hệt bạn</strong> để so điểm và thời gian!
+          </div>
+        </div>
+      ` : '<p class="helper-text" style="margin-top:0;margin-bottom:8px">Gửi nhanh đường dẫn hoặc mã QR để bạn bè, học sinh cùng mở luyện tập:</p>'}
 
       <button type="button" id="btn-share-native" class="ctrl-btn export-primary" style="width:100%;justify-content:center;margin-bottom:10px">
         📲 Chia sẻ nhanh qua Zalo / Messenger / Thiết bị...
       </button>
 
       <div class="section-box" style="margin-bottom:10px">
-        <strong style="display:block;margin-bottom:6px">🔗 Đường dẫn trang web:</strong>
+        <strong style="display:block;margin-bottom:6px">${isDuelShare ? '🔗 Link phòng Thách đấu:' : '🔗 Đường dẫn trang web:'}</strong>
         <div class="practice-input-row">
           <input id="share-url-input" type="text" class="practice-input" value="${escapeHtml(url)}" readonly />
           <button type="button" id="btn-share-copy-url" class="small-btn primary-outline">📋 Sao chép link</button>
         </div>
         <div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap">
-          <button type="button" id="btn-share-copy-invite" class="small-btn accent-outline">💬 Sao chép lời mời${hasXp ? ' kèm thành tích' : ''}</button>
+          <button type="button" id="btn-share-copy-invite" class="small-btn accent-outline">💬 Sao chép lời mời${isDuelShare ? ' thách đấu' : (stu && stu.xp > 0 ? ' kèm thành tích' : '')}</button>
           <a href="${fbShareUrl}" target="_blank" rel="noopener noreferrer" id="btn-share-fb" class="small-btn share-link-btn">📘 Facebook</a>
           <a href="${mailUrl}" id="btn-share-email" class="small-btn share-link-btn">📧 Email</a>
         </div>
@@ -4175,7 +4239,7 @@
           <div id="share-qr-svg-wrap" class="share-qr-svg-wrap">${qrSvg}</div>
           <div>
             <strong>📱 Quét mã QR bằng Camera</strong>
-            <p class="helper-text" style="margin:4px 0 0">Đưa điện thoại quét trực tiếp mã QR này để mở ngay không cần gõ địa chỉ web.</p>
+            <p class="helper-text" style="margin:4px 0 0">${isDuelShare ? 'Bạn bè ngồi cạnh chỉ cần giơ camera quét mã QR là vào ngay đúng kèo thách đấu này!' : 'Đưa điện thoại quét trực tiếp mã QR này để mở ngay không cần gõ địa chỉ web.'}</p>
           </div>
         </div>
       ` : ''}
@@ -4192,11 +4256,11 @@
       if (navigator.share) {
         try {
           await navigator.share({
-            title: 'Phả Hệ Sinh Học 12 — Kết nối tri thức với cuộc sống',
+            title: isDuelShare ? 'Thách đấu Phả Hệ Sinh Học 12' : 'Phả Hệ Sinh Học 12 — Kết nối tri thức với cuộc sống',
             text: inviteText,
             url
           });
-          ANALYTICS.trackShare('web_share_api');
+          ANALYTICS.trackShare(isDuelShare ? 'duel_web_share' : 'web_share_api');
           showShareFeedback('✅ Đã mở bảng chia sẻ hệ thống!');
           return;
         } catch (e) {
@@ -4204,7 +4268,7 @@
         }
       }
       const ok = await copyTextToClipboard(inviteText);
-      ANALYTICS.trackShare('clipboard_fallback');
+      ANALYTICS.trackShare(isDuelShare ? 'duel_clipboard' : 'clipboard_fallback');
       showShareFeedback(ok
         ? '✅ Trình duyệt chưa hỗ trợ chia sẻ trực tiếp — đã sao chép sẵn lời mời & link để bạn dán vào Zalo/Messenger!'
         : '⚠️ Vui lòng nhấn giữ ô link phía trên để sao chép.');
@@ -4214,13 +4278,13 @@
       const inp = $('share-url-input');
       if (inp) inp.select();
       const ok = await copyTextToClipboard(url);
-      ANALYTICS.trackShare('copy_url');
-      showShareFeedback(ok ? '✅ Đã sao chép đường dẫn trang web!' : '⚠️ Vui lòng sao chép thủ công từ ô phía trên.');
+      ANALYTICS.trackShare(isDuelShare ? 'duel_copy_url' : 'copy_url');
+      showShareFeedback(ok ? '✅ Đã sao chép đường dẫn!' : '⚠️ Vui lòng sao chép thủ công từ ô phía trên.');
     };
 
     $('btn-share-copy-invite').onclick = async () => {
       const ok = await copyTextToClipboard(inviteText);
-      ANALYTICS.trackShare('copy_invite');
+      ANALYTICS.trackShare(isDuelShare ? 'duel_copy_invite' : 'copy_invite');
       showShareFeedback(ok ? '✅ Đã sao chép lời mời kèm link — bạn chỉ cần dán gửi bạn bè!' : '⚠️ Không thể tự sao chép, vui lòng sao chép link phía trên.');
     };
 
@@ -4228,6 +4292,239 @@
     $('btn-share-email').onclick = () => ANALYTICS.trackShare('email');
 
     modal.classList.remove('hidden');
+  }
+
+  /* ================= TOP 10 LEADERBOARD & DUEL ARENA ================= */
+  async function fetchMergedTop10() {
+    const active = STUDENT ? STUDENT.getActiveProfile() : null;
+    if (CLOUD && CLOUD.isReady()) {
+      await CLOUD.syncLeaderboardEntry({ skipIfZero: true });
+    }
+    const cloudRes = (CLOUD && CLOUD.isReady())
+      ? await CLOUD.fetchTop10Leaderboard()
+      : { ok: false, items: [], isPermissionError: false };
+
+    const map = new Map();
+    const putItem = item => {
+      const nameKey = String(item.nickname || '').trim().toLowerCase();
+      if (!nameKey) return;
+      const existing = map.get(nameKey);
+      if (!existing || (item.xp || 0) > (existing.xp || 0)) {
+        map.set(nameKey, item);
+      }
+    };
+
+    if (cloudRes.ok && Array.isArray(cloudRes.items)) {
+      cloudRes.items.forEach(d => putItem({
+        docId: d.docId || d.nickname,
+        nickname: d.nickname || 'Học sinh',
+        xp: Number(d.xp) || 0,
+        level: Number(d.level) || 1,
+        rankTitle: d.rankTitle || 'Tập sự Di truyền',
+        rankBadge: d.rankBadge || '🌱',
+        completedVariants: Number(d.completedVariants) || 0,
+        duelWins: Number(d.duelWins) || 0,
+        bestChallengeScore: typeof d.bestChallengeScore === 'number' ? d.bestChallengeScore : null,
+        bestChallengeTotal: typeof d.bestChallengeTotal === 'number' ? d.bestChallengeTotal : null,
+        bestChallengeSec: typeof d.bestChallengeSec === 'number' ? d.bestChallengeSec : null,
+        updatedDate: d.updatedDate || '',
+        updatedMs: Number(d.updatedMs) || 0,
+        isCloud: true
+      }));
+    }
+
+    if (STUDENT) {
+      STUDENT.getAllProfiles().forEach(p => {
+        if (p.isGuest && !(p.xp > 0)) return;
+        putItem({
+          docId: `local_${p.id}`,
+          nickname: p.displayName,
+          xp: Number(p.xp) || 0,
+          level: p.rank ? p.rank.level : 1,
+          rankTitle: p.rank ? p.rank.title : 'Tập sự Di truyền',
+          rankBadge: p.rank ? (p.rank.icon || p.rank.badge || '🌱') : '🌱',
+          completedVariants: Array.isArray(p.completedVariants) ? p.completedVariants.length : 0,
+          duelWins: Number(p.duelWins) || 0,
+          bestChallengeScore: typeof p.bestChallengeScore === 'number' ? p.bestChallengeScore : null,
+          bestChallengeTotal: typeof p.bestChallengeTotal === 'number' ? p.bestChallengeTotal : null,
+          bestChallengeSec: typeof p.bestChallengeSec === 'number' ? p.bestChallengeSec : null,
+          updatedDate: (p.updatedAt || '').slice(0, 10),
+          updatedMs: p.updatedAt ? new Date(p.updatedAt).getTime() : 0,
+          isCloud: false
+        });
+      });
+    }
+
+    const activeName = active && !active.isGuest ? String(active.displayName || '').trim().toLowerCase() : '';
+    const items = Array.from(map.values())
+      .map(it => ({
+        ...it,
+        isMe: Boolean(activeName && String(it.nickname || '').trim().toLowerCase() === activeName)
+      }))
+      .sort((a, b) => (b.xp - a.xp) || (b.duelWins - a.duelWins) || (b.updatedMs - a.updatedMs))
+      .slice(0, 10);
+
+    return {
+      items,
+      source: cloudRes.ok ? 'cloud' : 'local',
+      isPermissionError: Boolean(cloudRes.isPermissionError),
+      todayLabel: new Date().toLocaleDateString('vi-VN')
+    };
+  }
+
+  function renderTop10PanelInto(containerEl, data, { compact = false, onDuelStarted = null } = {}) {
+    if (!containerEl) return;
+    const { items, source, isPermissionError, todayLabel } = data;
+    const medals = ['🥇', '🥈', '🥉'];
+
+    const sourceBadge = source === 'cloud'
+      ? `<span class="badge green">☁️ Toàn cầu • Cập nhật hằng ngày (${escapeHtml(todayLabel)})</span>`
+      : `<span class="badge amber">${isPermissionError ? '📱 Trên thiết bị (chờ GV bật Rules Cloud)' : '📱 Trên thiết bị • Cập nhật hằng ngày'}</span>`;
+
+    containerEl.innerHTML = `
+      <div class="top10-panel" ${compact ? '' : 'style="margin-top:0;border:none;padding:0;box-shadow:none"'}>
+        <div class="top10-head">
+          <h3>🏆 Top 10 Thành Tích Cao Nhất</h3>
+          <div class="top10-meta">
+            ${sourceBadge}
+            <button type="button" class="small-btn" data-top10-refresh="1">🔄 Làm mới</button>
+          </div>
+        </div>
+        ${items.length ? `
+          <div class="top10-list">
+            ${items.map((item, idx) => {
+              const posHtml = idx < 3 ? medals[idx] : `#${idx + 1}`;
+              const bestTxt = item.bestChallengeScore !== null && item.bestChallengeTotal
+                ? ` • Kỷ lục: ${item.bestChallengeScore}/${item.bestChallengeTotal}`
+                : '';
+              const duelTxt = item.duelWins > 0 ? ` • ⚔️ ${item.duelWins} thắng` : '';
+              return `
+                <div class="top10-row ${idx < 3 ? `rank-${idx + 1}` : ''} ${item.isMe ? 'is-me' : ''}">
+                  <div class="top10-pos">${posHtml}</div>
+                  <div class="top10-user">
+                    <div class="top10-name">
+                      ${escapeHtml(item.nickname)} ${item.isMe ? '<span class="badge blue">Bạn</span>' : ''}
+                    </div>
+                    <div class="top10-sub">
+                      <span>${escapeHtml(item.rankBadge || '🧬')} Lv.${item.level} ${escapeHtml(item.rankTitle)}</span>
+                      <span>${escapeHtml(bestTxt)}${escapeHtml(duelTxt)}</span>
+                    </div>
+                  </div>
+                  <div class="top10-xp">${item.xp} XP</div>
+                  ${!item.isMe ? `
+                    <button type="button" class="duel-btn" data-duel-idx="${idx}" title="Thi Thử thách để phá kỷ lục của ${escapeHtml(item.nickname)}">
+                      ⚔️ Thách đấu
+                    </button>
+                  ` : '<span class="pill top10-me-pill">Hạng của bạn</span>'}
+                </div>
+              `;
+            }).join('')}
+          </div>
+        ` : `
+          <div class="section-box" style="text-align:center;color:#475569">
+            Chưa có học sinh nào ghi điểm XP. Hãy bắt đầu giải mã sơ đồ hoặc thi ⏱️ Thử thách để ghi danh lên Top 10 hôm nay!
+          </div>
+        `}
+      </div>
+    `;
+
+    const refreshBtn = containerEl.querySelector('[data-top10-refresh]');
+    if (refreshBtn) {
+      refreshBtn.onclick = async () => {
+        refreshBtn.disabled = true;
+        refreshBtn.textContent = '⏳ Đang tải...';
+        const fresh = await fetchMergedTop10();
+        renderTop10PanelInto(containerEl, fresh, { compact, onDuelStarted });
+      };
+    }
+
+    containerEl.querySelectorAll('[data-duel-idx]').forEach(btn => {
+      btn.onclick = () => {
+        const target = items[Number(btn.dataset.duelIdx)];
+        if (!target) return;
+        if (onDuelStarted) onDuelStarted();
+        startTop10Duel(target);
+      };
+    });
+  }
+
+  async function openLeaderboardModal() {
+    const modal = $('leaderboard-modal');
+    const body = $('leaderboard-modal-body');
+    const closeBtn = $('btn-close-leaderboard');
+    if (!modal || !body) return;
+
+    const closeModal = () => modal.classList.add('hidden');
+    if (closeBtn) closeBtn.onclick = closeModal;
+    modal.onclick = e => { if (e.target === modal) closeModal(); };
+
+    body.innerHTML = '<div class="section-box" style="text-align:center">⏳ Đang đồng bộ Bảng xếp hạng Top 10...</div>';
+    modal.classList.remove('hidden');
+
+    const data = await fetchMergedTop10();
+    renderTop10PanelInto(body, data, {
+      compact: false,
+      onDuelStarted: closeModal
+    });
+  }
+
+  function applyIncomingDuel(duelInfo) {
+    if (!duelInfo || !duelInfo.seed) return;
+    const ch = state.challenge;
+    ch.phase = 'setup';
+    ch.count = duelInfo.count || 6;
+    ch.scopeCaseId = duelInfo.scopeCaseId || 'all';
+    ch.seed = duelInfo.seed;
+    ch.duel = {
+      type: 'link',
+      duelId: duelInfo.duelId || duelInfo.seed,
+      seed: duelInfo.seed,
+      count: ch.count,
+      scopeCaseId: ch.scopeCaseId,
+      targetName: duelInfo.creatorName || 'Người thách đấu',
+      creatorScore: duelInfo.creatorScore,
+      creatorTotal: duelInfo.creatorTotal,
+      creatorSec: duelInfo.creatorSec,
+      roomEntries: null
+    };
+    if (CLOUD && CLOUD.isReady() && duelInfo.duelId) {
+      CLOUD.fetchDuelRoom(duelInfo.duelId).then(res => {
+        if (res.ok && res.room && ch.duel && ch.duel.duelId === duelInfo.duelId) {
+          ch.duel.roomEntries = res.room.entries || [];
+          if (state.appMode === 'challenge' && ch.phase === 'setup') {
+            renderChallengeView();
+          }
+        }
+      });
+    }
+  }
+
+  function startTop10Duel(target) {
+    const ch = state.challenge;
+    const seed = CHALLENGE ? CHALLENGE.makeDuelSeed() : `SH12-${Date.now().toString(36)}`;
+    const count = ch.count || 6;
+    const targetPct = target.bestChallengeScore !== null && target.bestChallengeTotal
+      ? Math.round((target.bestChallengeScore / target.bestChallengeTotal) * 100)
+      : Math.min(85, Math.max(67, 60 + Math.floor((target.level || 1) * 4)));
+    ch.seed = seed;
+    ch.duel = {
+      type: 'top10',
+      duelId: seed,
+      seed,
+      count,
+      scopeCaseId: ch.scopeCaseId || 'all',
+      targetName: target.nickname,
+      targetXp: target.xp,
+      targetLevel: target.level,
+      targetBadge: target.rankBadge || '🧬',
+      targetRankTitle: target.rankTitle || '',
+      targetPct,
+      creatorScore: target.bestChallengeScore,
+      creatorTotal: target.bestChallengeTotal,
+      creatorSec: target.bestChallengeSec
+    };
+    setAppMode('challenge');
+    startChallengeRun();
   }
 
   /* ================= CHALLENGE TIMED TEST MODE ================= */
@@ -4241,11 +4538,16 @@
   function startChallengeRun() {
     if (!CHALLENGE) return;
     const ch = state.challenge;
+    if (!ch.seed) {
+      ch.seed = CHALLENGE.makeDuelSeed();
+    }
+    ch.duelOutcome = null;
     ch.questions = CHALLENGE.generateChallengeSet({
       DATA,
       ENGINE,
       count: ch.count,
-      scopeCaseId: ch.scopeCaseId
+      scopeCaseId: ch.scopeCaseId,
+      seed: ch.seed
     });
     ch.currentIndex = 0;
     ch.answers = {};
@@ -4294,7 +4596,7 @@
     }
   }
 
-  function finishChallengeRun() {
+  async function finishChallengeRun() {
     stopChallengeTimer();
     const ch = state.challenge;
     ch.finishedAt = Date.now();
@@ -4307,16 +4609,99 @@
     const correctCount = ch.results.filter(r => r.isCorrect).length;
     const total = ch.results.length || 1;
     const pct = Math.round((correctCount / total) * 100);
-    const xpGain = correctCount * 12 + (pct >= 80 ? 25 : 0);
+    const secsUsed = Math.max(1, Math.round((ch.finishedAt - ch.startedAt) / 1000));
+    ch.secsUsed = secsUsed;
+
+    let duelBonus = 0;
+    let duelOutcome = null;
+    if (ch.duel) {
+      if (ch.duel.type === 'top10') {
+        const targetPct = ch.duel.targetPct || 70;
+        const won = pct > targetPct || (pct === targetPct && (!ch.duel.creatorSec || secsUsed <= ch.duel.creatorSec));
+        const tied = !won && pct === targetPct;
+        duelBonus = won ? 30 : (tied ? 15 : 0);
+        duelOutcome = {
+          won,
+          tied,
+          targetPct,
+          label: won
+            ? `🏆 CHIẾN THẮNG! Bạn vượt qua kèo của ${ch.duel.targetName} (+30 XP)`
+            : (tied ? `🤝 HÒA KÈO với ${ch.duel.targetName} (+15 XP)` : `💪 Chưa vượt mốc ${targetPct}% của ${ch.duel.targetName} — hãy thử lại!`)
+        };
+      } else if (ch.duel.type === 'link') {
+        if (typeof ch.duel.creatorScore === 'number') {
+          const oppTotal = ch.duel.creatorTotal || total;
+          const oppPct = Math.round((ch.duel.creatorScore / oppTotal) * 100);
+          const oppSec = ch.duel.creatorSec || 9999;
+          const won = pct > oppPct || (pct === oppPct && secsUsed < oppSec);
+          const tied = pct === oppPct && secsUsed === oppSec;
+          duelBonus = won ? 30 : (tied ? 15 : 0);
+          duelOutcome = {
+            won,
+            tied,
+            targetPct: oppPct,
+            label: won
+              ? `🏆 CHIẾN THẮNG! Bạn đánh bại ${ch.duel.targetName} (${correctCount}/${total} vs ${ch.duel.creatorScore}/${oppTotal}) (+30 XP)`
+              : (tied ? `🤝 HÒA CHÍNH XÁC với ${ch.duel.targetName} (+15 XP)` : `💪 ${ch.duel.targetName} đang dẫn trước (${ch.duel.creatorScore}/${oppTotal} • ${formatClock(oppSec)}) — thử lại nhé!`)
+          };
+        } else {
+          duelBonus = 10;
+          duelOutcome = {
+            won: true,
+            tied: false,
+            targetPct: pct,
+            label: `⚔️ Đã lập kỷ lục phòng #${ch.duel.seed}: ${correctCount}/${total} (${formatClock(secsUsed)}) — gửi link cho bạn bè cùng phá!`
+          };
+        }
+      }
+    }
+
+    const xpGain = correctCount * 12 + (pct >= 80 ? 25 : 0) + duelBonus;
     ch.xpEarned = xpGain;
+    ch.duelOutcome = duelOutcome;
 
     playAnswerEffect(pct >= 50, $('challenge-container'));
     ANALYTICS.trackChallengeResult(correctCount, total, ch.scopeCaseId);
 
-    if (STUDENT && xpGain > 0) {
-      const res = STUDENT.recordChallengeBonus(xpGain, `Hoàn thành Thử thách ${correctCount}/${total} câu (${pct}%)`);
+    let updatedProfile = null;
+    if (STUDENT) {
+      const res = STUDENT.recordChallengeBonus(
+        xpGain,
+        ch.duel ? `Hoàn thành Thách đấu ${correctCount}/${total} câu` : `Hoàn thành Thử thách ${correctCount}/${total} câu (${pct}%)`,
+        {
+          score: correctCount,
+          total,
+          secsUsed,
+          duelWon: Boolean(duelOutcome && duelOutcome.won && ch.duel && (ch.duel.type === 'top10' || typeof ch.duel.creatorScore === 'number'))
+        }
+      );
+      updatedProfile = res.profile;
       renderStudentPill();
-      showXpToast(res);
+      if (res.awarded) showXpToast(res);
+    }
+
+    if (CLOUD && CLOUD.isReady()) {
+      syncLeaderboardSilent({
+        duelWins: updatedProfile ? (updatedProfile.duelWins || 0) : 0,
+        bestChallengeScore: updatedProfile && typeof updatedProfile.bestChallengeScore === 'number' ? updatedProfile.bestChallengeScore : correctCount,
+        bestChallengeTotal: updatedProfile && typeof updatedProfile.bestChallengeTotal === 'number' ? updatedProfile.bestChallengeTotal : total,
+        bestChallengeSec: updatedProfile && typeof updatedProfile.bestChallengeSec === 'number' ? updatedProfile.bestChallengeSec : secsUsed
+      });
+      if (ch.duel && ch.duel.type === 'link' && ch.duel.duelId) {
+        const nick = updatedProfile ? updatedProfile.displayName : 'Khách';
+        const roomRes = await CLOUD.submitDuelEntry(ch.duel, {
+          playerKey: updatedProfile ? updatedProfile.id : `guest_${nick}`,
+          nickname: nick,
+          score: correctCount,
+          total,
+          pct,
+          elapsedSec: secsUsed,
+          finishedMs: Date.now()
+        });
+        if (roomRes.ok && Array.isArray(roomRes.entries)) {
+          ch.duel.roomEntries = roomRes.entries;
+        }
+      }
     }
     renderChallengeView();
   }
@@ -4327,18 +4712,33 @@
     const ch = state.challenge;
 
     if (ch.phase === 'setup') {
+      const activeDuel = ch.duel;
       container.innerHTML = `
-        <div class="ch-setup-card">
+        <div class="ch-setup-card" style="max-width:920px">
+          ${activeDuel ? `
+            <div class="duel-banner">
+              <div class="duel-banner-head">
+                <div>
+                  <div style="font-weight:800;color:#9a3412;font-size:1rem">⚔️ Sẵn sàng Thách Đấu: Đối thủ ${escapeHtml(activeDuel.targetName)}</div>
+                  <div style="font-size:0.84rem;color:#7c2d12;margin-top:3px">
+                    Mã đề đồng bộ: <strong>#${escapeHtml(activeDuel.seed)}</strong> • <strong>${ch.count} câu hỏi</strong>
+                    ${activeDuel.creatorScore !== null && activeDuel.creatorScore !== undefined ? ` • Thành tích đối thủ: <strong>${activeDuel.creatorScore}/${activeDuel.creatorTotal || ch.count}</strong> (${formatClock(activeDuel.creatorSec || 0)})` : ''}
+                  </div>
+                </div>
+                <button type="button" id="btn-ch-cancel-duel" class="small-btn">✕ Đổi chế độ thường</button>
+              </div>
+            </div>
+          ` : ''}
           <div class="title-row" style="margin-bottom:8px">
-            <h2 style="margin:0">⏱️ Chế độ Thử thách — Kiểm tra tính giờ</h2>
+            <h2 style="margin:0">⏱️ Chế độ Thử thách — Kiểm tra & Thách đấu</h2>
             <span class="badge purple">Không hiện đáp án trước khi nộp bài</span>
           </div>
-          <p class="helper-text">Mỗi câu hỏi có giới hạn thời gian riêng (<strong>45–75 giây</strong> tùy độ khó). Hoàn thành hết bài test để xem toàn bộ đáp án đúng, giải thích chi tiết và nhận điểm thưởng XP!</p>
+          <p class="helper-text">Mỗi câu hỏi có giới hạn thời gian riêng (<strong>45–75 giây</strong> tùy độ khó). Hoàn thành hết bài test để xem toàn bộ đáp án đúng, nhận điểm XP và so tài với Top 10 hoặc gửi kèo Thách đấu cho bạn bè!</p>
 
           <div class="ch-setup-grid">
             <label class="export-field">
               <span>Số lượng câu hỏi:</span>
-              <select id="ch-count-sel" class="compact-select">
+              <select id="ch-count-sel" class="compact-select" ${activeDuel && activeDuel.type === 'link' ? 'disabled' : ''}>
                 <option value="5" ${ch.count === 5 ? 'selected' : ''}>5 câu (Nhanh ~4 phút)</option>
                 <option value="6" ${ch.count === 6 ? 'selected' : ''}>6 câu (Tiêu chuẩn ~5 phút)</option>
                 <option value="8" ${ch.count === 8 ? 'selected' : ''}>8 câu (Nâng cao ~7 phút)</option>
@@ -4347,7 +4747,7 @@
             </label>
             <label class="export-field">
               <span>Phạm vi chuyên đề:</span>
-              <select id="ch-scope-sel" class="compact-select">
+              <select id="ch-scope-sel" class="compact-select" ${activeDuel && activeDuel.type === 'link' ? 'disabled' : ''}>
                 <option value="all" ${ch.scopeCaseId === 'all' ? 'selected' : ''}>🎲 Tổng hợp ngẫu nhiên cả 10 bệnh</option>
                 ${DATA.cases.map(c => `<option value="${c.id}" ${ch.scopeCaseId === c.id ? 'selected' : ''}>${escapeHtml(c.shortName)}</option>`).join('')}
               </select>
@@ -4355,25 +4755,64 @@
           </div>
 
           <div class="section-box" style="margin-bottom:14px">
-            <strong>📋 Quy tắc bài Thử thách:</strong>
+            <strong>📋 Quy tắc Thử thách & Thách đấu:</strong>
             <ul style="margin:6px 0 0;padding-left:20px;font-size:0.88rem;color:#334155">
               <li>Khi chọn đáp án, hệ thống chỉ ghi nhận lựa chọn (chưa báo Đúng/Sai ngay).</li>
-              <li>Hết giờ của câu hiện tại sẽ tự động chuyển sang câu tiếp theo.</li>
-              <li><strong>+12 XP</strong> mỗi câu đúng (+<strong>25 XP</strong> thưởng thêm nếu đạt từ 80% trở lên).</li>
+              <li><strong>+12 XP</strong> mỗi câu đúng (+<strong>25 XP</strong> thưởng khi đạt ≥80% • +<strong>30 XP</strong> khi thắng kèo ⚔️ Thách đấu!).</li>
+              <li>Bấm <strong>⚔️ Tạo kèo gửi bạn</strong> để tạo link/QR cùng bộ câu hỏi giống hệt nhau và so tài với bạn bè.</li>
             </ul>
           </div>
 
           <div style="display:flex;gap:10px;flex-wrap:wrap">
-            <button type="button" id="btn-ch-start" class="ctrl-btn export-primary">🚀 Bắt đầu làm bài Thử thách</button>
+            <button type="button" id="btn-ch-start" class="ctrl-btn export-primary">${activeDuel ? '⚔️ Bắt đầu trận Thách đấu ngay' : '🚀 Bắt đầu làm bài Thử thách'}</button>
+            <button type="button" id="btn-ch-create-duel" class="small-btn accent-outline">⚔️ Tạo kèo gửi bạn</button>
             <button type="button" id="btn-ch-back-practice" class="small-btn">📘 Quay lại Luyện tập</button>
+          </div>
+
+          <div id="ch-top10-wrap">
+            <div class="top10-panel" style="text-align:center;color:#475569">⏳ Đang tải Bảng xếp hạng Top 10...</div>
           </div>
         </div>
       `;
 
       $('ch-count-sel').onchange = e => { ch.count = Number(e.target.value) || 6; };
       $('ch-scope-sel').onchange = e => { ch.scopeCaseId = e.target.value; };
-      $('btn-ch-start').onclick = startChallengeRun;
+      if ($('btn-ch-cancel-duel')) {
+        $('btn-ch-cancel-duel').onclick = () => {
+          ch.duel = null;
+          ch.seed = '';
+          renderChallengeView();
+        };
+      }
+      $('btn-ch-start').onclick = () => {
+        if (!ch.duel) ch.seed = CHALLENGE ? CHALLENGE.makeDuelSeed() : '';
+        startChallengeRun();
+      };
+      $('btn-ch-create-duel').onclick = () => {
+        const seed = CHALLENGE ? CHALLENGE.makeDuelSeed() : `SH12-${Date.now().toString(36)}`;
+        const stu = STUDENT ? STUDENT.getActiveProfile() : null;
+        const duelMeta = {
+          duelId: seed,
+          seed,
+          count: ch.count || 6,
+          scopeCaseId: ch.scopeCaseId || 'all',
+          creatorName: stu && !stu.isGuest ? stu.displayName : 'Bạn cùng lớp'
+        };
+        if (CLOUD && CLOUD.isReady()) {
+          CLOUD.saveDuelRoom(duelMeta);
+        }
+        ch.seed = seed;
+        ch.duel = { type: 'link', ...duelMeta, targetName: 'Phòng bạn tạo' };
+        openShareModal(duelMeta);
+      };
       $('btn-ch-back-practice').onclick = () => setAppMode('practice');
+
+      const top10Wrap = $('ch-top10-wrap');
+      fetchMergedTop10().then(data => {
+        if (document.body.contains(top10Wrap)) {
+          renderTop10PanelInto(top10Wrap, data, { compact: true });
+        }
+      });
       return;
     }
 
@@ -4384,6 +4823,14 @@
       const isLast = ch.currentIndex === ch.questions.length - 1;
 
       container.innerHTML = `
+        ${ch.duel ? `
+          <div class="duel-banner" style="margin-bottom:10px">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+              <strong>⚔️ Đang thách đấu: ${escapeHtml(ch.duel.targetName)}</strong>
+              <span class="pill">Mã đề #${escapeHtml(ch.seed)}</span>
+            </div>
+          </div>
+        ` : ''}
         <div class="ch-header-bar">
           <div class="ch-header-top">
             <div class="title-row">
@@ -4464,11 +4911,16 @@
       return;
     }
 
-    // Finished Phase: Show Score + All Correct Answers & Explanations
+    // Finished Phase: Show Score + Duel VS Card + All Correct Answers & Explanations
     const correctCount = ch.results.filter(r => r.isCorrect).length;
     const total = ch.results.length || 1;
     const pct = Math.round((correctCount / total) * 100);
-    const secsUsed = Math.max(1, Math.round((ch.finishedAt - ch.startedAt) / 1000));
+    const secsUsed = ch.secsUsed || Math.max(1, Math.round((ch.finishedAt - ch.startedAt) / 1000));
+    const stuActive = STUDENT ? STUDENT.getActiveProfile() : null;
+    const myNick = stuActive && !stuActive.isGuest ? stuActive.displayName : 'Bạn';
+    const hasOppScore = Boolean(ch.duel && typeof ch.duel.creatorScore === 'number');
+    const oppTotal = ch.duel ? (ch.duel.creatorTotal || total) : total;
+    const roomEntries = (ch.duel && Array.isArray(ch.duel.roomEntries)) ? ch.duel.roomEntries : [];
 
     container.innerHTML = `
       <div class="ch-setup-card" style="max-width:920px">
@@ -4479,11 +4931,46 @@
               <div style="font-size:0.88rem;color:#bae6fd;margin-top:4px">Thời gian làm bài: ${formatClock(secsUsed)} • Thưởng: <strong>+${ch.xpEarned} XP</strong></div>
             </div>
             <div style="display:flex;gap:8px;flex-wrap:wrap">
+              <button type="button" id="btn-ch-share-duel" class="ctrl-btn" style="background:linear-gradient(135deg,#f97316,#dc2626)">⚔️ Thách bạn thi lại đề này</button>
               <button type="button" id="btn-ch-retry" class="ctrl-btn export-primary">🔄 Thử thách mới</button>
               <button type="button" id="btn-ch-to-practice" class="ctrl-btn" style="background:rgba(255,255,255,0.2)">📘 Về Luyện tập</button>
             </div>
           </div>
         </div>
+
+        ${ch.duelOutcome ? `
+          <div class="duel-banner">
+            <div style="font-weight:800;font-size:1rem;color:#9a3412">${escapeHtml(ch.duelOutcome.label)}</div>
+            <div class="duel-vs-grid">
+              <div class="duel-side-card ${ch.duelOutcome.won ? 'winner' : ''}">
+                <div style="font-size:0.8rem;color:#475569">Người chơi hiện tại</div>
+                <div style="font-weight:800;font-size:1rem;margin:2px 0">${escapeHtml(myNick)}</div>
+                <div style="font-weight:800;color:#1d4ed8;font-size:1.1rem">${correctCount}/${total} (${pct}%)</div>
+                <div style="font-size:0.8rem;color:#475569">⏱️ ${formatClock(secsUsed)}</div>
+              </div>
+              <div class="duel-vs-badge">VS</div>
+              <div class="duel-side-card ${!ch.duelOutcome.won && !ch.duelOutcome.tied ? 'winner' : ''}">
+                <div style="font-size:0.8rem;color:#475569">Đối thủ thách đấu</div>
+                <div style="font-weight:800;font-size:1rem;margin:2px 0">${escapeHtml(ch.duel.targetName)}</div>
+                <div style="font-weight:800;color:#dc2626;font-size:1.1rem">${hasOppScore ? `${ch.duel.creatorScore}/${oppTotal} (${Math.round((ch.duel.creatorScore / oppTotal) * 100)}%)` : `Mốc ${ch.duelOutcome.targetPct}%`}</div>
+                <div style="font-size:0.8rem;color:#475569">${ch.duel.creatorSec ? `⏱️ ${formatClock(ch.duel.creatorSec)}` : `🏆 ${ch.duel.targetXp || 0} XP`}</div>
+              </div>
+            </div>
+            ${roomEntries.length > 1 ? `
+              <div class="section-box" style="margin-top:8px;background:#fff">
+                <strong style="font-size:0.86rem">📊 Bảng xếp hạng Phòng Thách đấu #${escapeHtml(ch.duel.seed)}:</strong>
+                <div style="margin-top:6px;display:grid;gap:4px">
+                  ${roomEntries.slice(0, 6).map((e, idx) => `
+                    <div style="display:flex;justify-content:space-between;font-size:0.84rem;padding:4px 8px;background:#f8fafc;border-radius:6px">
+                      <span><strong>#${idx + 1} ${escapeHtml(e.nickname)}</strong></span>
+                      <span>${e.score}/${e.total} (${e.pct}%) • ⏱️ ${formatClock(e.elapsedSec)}</span>
+                    </div>
+                  `).join('')}
+                </div>
+              </div>
+            ` : ''}
+          </div>
+        ` : ''}
 
         <h3 style="margin:0 0 12px">🔑 Đáp án đúng & Giải thích chi tiết từng câu</h3>
         ${ch.results.map((r, idx) => `
@@ -4502,12 +4989,41 @@
       </div>
     `;
 
+    $('btn-ch-share-duel').onclick = () => {
+      const seed = ch.seed || (CHALLENGE ? CHALLENGE.makeDuelSeed() : `SH12-${Date.now().toString(36)}`);
+      const duelMeta = {
+        duelId: seed,
+        seed,
+        count: total,
+        scopeCaseId: ch.scopeCaseId || 'all',
+        creatorName: myNick,
+        creatorScore: correctCount,
+        creatorTotal: total,
+        creatorSec: secsUsed
+      };
+      if (CLOUD && CLOUD.isReady()) {
+        CLOUD.saveDuelRoom(duelMeta, {
+          playerKey: stuActive ? stuActive.id : `guest_${myNick}`,
+          nickname: myNick,
+          score: correctCount,
+          total,
+          pct,
+          elapsedSec: secsUsed,
+          finishedMs: Date.now()
+        });
+      }
+      openShareModal(duelMeta);
+    };
     $('btn-ch-retry').onclick = () => {
       ch.phase = 'setup';
+      ch.duel = null;
+      ch.seed = '';
       renderChallengeView();
     };
-      $('btn-ch-to-practice').onclick = () => {
+    $('btn-ch-to-practice').onclick = () => {
       ch.phase = 'setup';
+      ch.duel = null;
+      ch.seed = '';
       setAppMode('practice');
     };
   }

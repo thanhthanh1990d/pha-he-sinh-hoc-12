@@ -235,7 +235,189 @@ window.APP_CLOUD = (function () {
       });
 
       await syncUserSnapshot(user);
+      await syncLeaderboardEntry();
     } catch (e) {}
+  }
+
+  function todayDateKey() {
+    const d = new Date();
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${y}-${m}-${day}`;
+  }
+
+  function isPermissionErr(e) {
+    const msg = String((e && (e.code || e.message)) || '').toLowerCase();
+    return msg.includes('permission') || msg.includes('missing or insufficient');
+  }
+
+  async function syncLeaderboardEntry(extraStats = {}) {
+    if (!fbDb) return { ok: false, error: 'offline' };
+    const stu = window.APP_STUDENT ? window.APP_STUDENT.getActiveProfile() : null;
+    if (!stu || !stu.nickname) return { ok: false, error: 'no_profile' };
+    if (extraStats.skipIfZero && !(stu.xp > 0) && !(extraStats.duelWins > 0)) {
+      return { ok: false, error: 'zero_xp' };
+    }
+    const clientId = getOrCreateClientId();
+    const docId = stu.id ? `${clientId}_${stu.id}`.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 64) : clientId;
+    const payload = {
+      docId,
+      clientId,
+      nickname: String(stu.nickname).slice(0, 28),
+      xp: Number(stu.xp) || 0,
+      level: stu.rank ? Number(stu.rank.level) || 1 : 1,
+      rankTitle: stu.rank ? String(stu.rank.title || '') : 'Tập sự Di truyền',
+      rankBadge: stu.rank ? String(stu.rank.icon || stu.rank.badge || '🌱') : '🌱',
+      completedVariants: Array.isArray(stu.completedVariants) ? stu.completedVariants.length : 0,
+      correctActions: Number(stu.correctActions) || 0,
+      totalActions: Number(stu.totalActions) || 0,
+      updatedDate: todayDateKey(),
+      updatedMs: Date.now(),
+      updatedIso: new Date().toISOString()
+    };
+    if (typeof extraStats.duelWins === 'number') payload.duelWins = extraStats.duelWins;
+    if (typeof extraStats.bestChallengeScore === 'number') payload.bestChallengeScore = extraStats.bestChallengeScore;
+    if (typeof extraStats.bestChallengeTotal === 'number') payload.bestChallengeTotal = extraStats.bestChallengeTotal;
+    if (typeof extraStats.bestChallengeSec === 'number') payload.bestChallengeSec = extraStats.bestChallengeSec;
+
+    try {
+      await fbDb.collection('leaderboard').doc(docId).set(payload, { merge: true });
+      return { ok: true, entry: payload };
+    } catch (e) {
+      return { ok: false, isPermissionError: isPermissionErr(e), error: e.message || 'sync_failed' };
+    }
+  }
+
+  async function fetchTop10Leaderboard() {
+    if (!fbDb) return { ok: false, items: [], isPermissionError: false, error: 'Chưa kết nối Firebase.' };
+    try {
+      const snap = await fbDb.collection('leaderboard').orderBy('xp', 'desc').limit(10).get();
+      const items = [];
+      snap.forEach(doc => items.push(doc.data()));
+      return { ok: true, items, fetchedAtMs: Date.now() };
+    } catch (e) {
+      return {
+        ok: false,
+        items: [],
+        isPermissionError: isPermissionErr(e),
+        error: e.message || 'Không thể tải Bảng xếp hạng Cloud.'
+      };
+    }
+  }
+
+  function encodeDuelUrl(baseUrl, duelMeta) {
+    const cleanBase = String(baseUrl || window.location.href).split('#')[0].split('?')[0];
+    const params = new URLSearchParams();
+    params.set('duel', duelMeta.duelId || duelMeta.seed || '');
+    params.set('seed', duelMeta.seed || duelMeta.duelId || '');
+    params.set('cnt', String(duelMeta.count || 6));
+    params.set('scp', String(duelMeta.scopeCaseId || 'all'));
+    if (duelMeta.creatorName) params.set('from', String(duelMeta.creatorName).slice(0, 28));
+    if (typeof duelMeta.creatorScore === 'number') params.set('sc', String(duelMeta.creatorScore));
+    if (typeof duelMeta.creatorTotal === 'number') params.set('tot', String(duelMeta.creatorTotal));
+    if (typeof duelMeta.creatorSec === 'number') params.set('sec', String(duelMeta.creatorSec));
+    if (typeof duelMeta.creatorXp === 'number') params.set('xp', String(duelMeta.creatorXp));
+    return `${cleanBase}?${params.toString()}`;
+  }
+
+  function parseDuelFromUrl(searchStr) {
+    try {
+      const sp = new URLSearchParams(typeof searchStr === 'string' ? searchStr : window.location.search);
+      const duelId = sp.get('duel');
+      if (!duelId) return null;
+      const seed = sp.get('seed') || duelId;
+      const count = Math.max(4, Math.min(12, parseInt(sp.get('cnt') || '6', 10) || 6));
+      const scopeCaseId = sp.get('scp') || 'all';
+      const creatorName = sp.get('from') || '';
+      const creatorScore = sp.has('sc') ? parseInt(sp.get('sc'), 10) : null;
+      const creatorTotal = sp.has('tot') ? parseInt(sp.get('tot'), 10) : null;
+      const creatorSec = sp.has('sec') ? parseInt(sp.get('sec'), 10) : null;
+      const creatorXp = sp.has('xp') ? parseInt(sp.get('xp'), 10) : null;
+      return {
+        duelId,
+        seed,
+        count,
+        scopeCaseId,
+        creatorName,
+        creatorScore: Number.isFinite(creatorScore) ? creatorScore : null,
+        creatorTotal: Number.isFinite(creatorTotal) ? creatorTotal : null,
+        creatorSec: Number.isFinite(creatorSec) ? creatorSec : null,
+        creatorXp: Number.isFinite(creatorXp) ? creatorXp : null
+      };
+    } catch (e) {
+      return null;
+    }
+  }
+
+  async function saveDuelRoom(duelMeta, creatorEntry) {
+    if (!fbDb || !duelMeta || !duelMeta.duelId) return { ok: false };
+    const cleanId = String(duelMeta.duelId).replace(/[^a-zA-Z0-9_-]/g, '');
+    if (!cleanId) return { ok: false };
+    const docData = {
+      duelId: cleanId,
+      seed: String(duelMeta.seed || cleanId),
+      count: Number(duelMeta.count) || 6,
+      scopeCaseId: String(duelMeta.scopeCaseId || 'all'),
+      creatorName: String(duelMeta.creatorName || 'Người thách đấu').slice(0, 28),
+      createdDate: todayDateKey(),
+      createdMs: Date.now()
+    };
+    if (creatorEntry) {
+      docData.entries = [creatorEntry];
+    }
+    try {
+      await fbDb.collection('duels').doc(cleanId).set(docData, { merge: true });
+      return { ok: true, room: docData };
+    } catch (e) {
+      return { ok: false, isPermissionError: isPermissionErr(e) };
+    }
+  }
+
+  async function fetchDuelRoom(duelId) {
+    if (!fbDb || !duelId) return { ok: false };
+    const cleanId = String(duelId).replace(/[^a-zA-Z0-9_-]/g, '');
+    try {
+      const snap = await fbDb.collection('duels').doc(cleanId).get();
+      if (!snap.exists) return { ok: false, notFound: true };
+      return { ok: true, room: snap.data() };
+    } catch (e) {
+      return { ok: false, isPermissionError: isPermissionErr(e) };
+    }
+  }
+
+  async function submitDuelEntry(duelMeta, entry) {
+    if (!fbDb || !duelMeta || !duelMeta.duelId || !entry) return { ok: false };
+    const cleanId = String(duelMeta.duelId).replace(/[^a-zA-Z0-9_-]/g, '');
+    try {
+      const ref = fbDb.collection('duels').doc(cleanId);
+      const snap = await ref.get();
+      const existing = snap.exists ? snap.data() : {
+        duelId: cleanId,
+        seed: String(duelMeta.seed || cleanId),
+        count: Number(duelMeta.count) || 6,
+        scopeCaseId: String(duelMeta.scopeCaseId || 'all'),
+        creatorName: String(duelMeta.creatorName || entry.nickname || '').slice(0, 28),
+        createdDate: todayDateKey(),
+        createdMs: Date.now(),
+        entries: []
+      };
+      const entries = Array.isArray(existing.entries) ? existing.entries.slice() : [];
+      const key = entry.playerKey || entry.nickname;
+      const idx = entries.findIndex(item => (item.playerKey || item.nickname) === key);
+      if (idx >= 0) {
+        const prev = entries[idx];
+        const better = entry.score > prev.score || (entry.score === prev.score && entry.elapsedSec < prev.elapsedSec);
+        if (better) entries[idx] = entry;
+      } else {
+        entries.push(entry);
+      }
+      entries.sort((a, b) => (b.score - a.score) || (a.elapsedSec - b.elapsedSec));
+      await ref.set({ ...existing, entries, updatedMs: Date.now() }, { merge: true });
+      return { ok: true, entries };
+    } catch (e) {
+      return { ok: false, isPermissionError: isPermissionErr(e) };
+    }
   }
 
   async function syncUserSnapshot(userOverride) {
@@ -436,6 +618,13 @@ window.APP_CLOUD = (function () {
     signInWithEmail,
     signOut,
     syncUserSnapshot,
+    syncLeaderboardEntry,
+    fetchTop10Leaderboard,
+    encodeDuelUrl,
+    parseDuelFromUrl,
+    saveDuelRoom,
+    fetchDuelRoom,
+    submitDuelEntry,
     fetchCrossDeviceReport,
     exportCloudReportCsv,
     getTeacherProfile,
